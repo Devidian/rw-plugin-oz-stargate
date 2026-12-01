@@ -89,6 +89,16 @@ jobs:
           ref: v0.31.0
           path: .ci/rw-plugin-oz-tools
 
+      - name: Install OZ Tools PluginAPI locally
+        working-directory: .ci/rw-plugin-oz-tools
+        run: |
+          mvn -B install:install-file \
+            -Dfile=libs/PluginAPI.jar \
+            -DgroupId=net.risingworld \
+            -DartifactId=PluginAPI \
+            -Dversion=0.9.3.2 \
+            -Dpackaging=jar
+
       - name: Install OZ Tools locally
         working-directory: .ci/rw-plugin-oz-tools
         run: mvn -B -DskipTests install
@@ -182,6 +192,16 @@ jobs:
           repository: Devidian/rw-plugin-oz-tools
           ref: v0.31.0
           path: .ci/rw-plugin-oz-tools
+
+      - name: Install OZ Tools PluginAPI locally
+        working-directory: .ci/rw-plugin-oz-tools
+        run: |
+          mvn -B install:install-file \
+            -Dfile=libs/PluginAPI.jar \
+            -DgroupId=net.risingworld \
+            -DartifactId=PluginAPI \
+            -Dversion=0.9.3.2 \
+            -Dpackaging=jar
 
       - name: Install OZ Tools locally
         working-directory: .ci/rw-plugin-oz-tools
