@@ -15,5 +15,6 @@
   "forbiddenActions": { "ChangeGameMode": true },
   "discovery": { "successPercent": 75, "radiusSectors": 10, "cooldownMinutes": 5, "noAdminCooldown": false },
   "arrival": { "randomGate": true },
+  "travel": { "videoUrl": "" },
   "audio": { "theme": "silent", "volume": 70 }
 }

@@ -8,7 +8,7 @@
 
     <groupId>com.github.devidian</groupId>
     <artifactId>rw-plugin-oz-stargate</artifactId>
-    <version>0.10.0</version>
+    <version>0.10.1</version>
 
     <name>OZStargate</name>
     <description>Cross-server Stargate transport</description>
@@ -47,7 +47,7 @@
         <dependency>
             <groupId>net.risingworld</groupId>
             <artifactId>PluginAPI</artifactId>
-            <version>0.9.3.2</version>
+            <version>0.9.4</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
@@ -120,7 +120,7 @@
                             <file>${project.basedir}/libs/PluginAPI.jar</file>
                             <groupId>net.risingworld</groupId>
                             <artifactId>PluginAPI</artifactId>
-                            <version>0.9.3.2</version>
+                            <version>0.9.4</version>
                             <packaging>jar</packaging>
                         </configuration>
                     </execution>

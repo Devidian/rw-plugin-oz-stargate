@@ -28,6 +28,7 @@ import net.risingworld.api.events.player.PlayerConnectEvent;
 import net.risingworld.api.events.player.PlayerPermissionGroupChangeEvent;
 import net.risingworld.api.events.player.PlayerChangeGameModeEvent;
 import net.risingworld.api.events.player.PlayerSpawnEvent;
+import net.risingworld.api.events.player.ui.PlayerUIVideoEvent;
 import net.risingworld.api.objects.Player;
 
 /** Event workflow delegate. It is deliberately not a Rising World Listener. */
@@ -47,6 +48,7 @@ public final class StargatePlayerEventHandler {
     private final GateVisualService visuals;
     private final GatePlacementService placement;
     private final TravelScreenService travelScreen;
+    private final VideoProbe videoProbe = new VideoProbe();
     private final FirstArrivalService firstArrival;
     private final AddressBookService addressBook;
     private final Colors colors = Colors.getInstance();
@@ -84,6 +86,16 @@ public final class StargatePlayerEventHandler {
         }
         String[] args = commandParts[1].trim().split("\\s+");
         String subcommand = args[0].toLowerCase(java.util.Locale.ROOT);
+        if (subcommand.equals("testvideo")) {
+            if (!player.isAdmin()) {
+                StargateChat.debug(player, i18n.get("tc.stargate.inventory.admin_only", player));
+            } else if (args.length > 2) {
+                videoProbe.usage(player);
+            } else {
+                videoProbe.start(plugin, player, args.length == 2 ? args[1] : null);
+            }
+            return;
+        }
         if (subcommand.equals("placegate") && args.length == 1) {
             placement.create(player);
             return;
@@ -167,6 +179,7 @@ public final class StargatePlayerEventHandler {
     public void onPlayerObjectInteraction(PlayerObjectInteractionEvent event) { dhd.interact(event); }
     public void onPlayerGameObjectInteraction(PlayerGameObjectInteractionEvent event) { dhdModels.interact(event); }
     public void onPlayerDisconnect(PlayerDisconnectEvent event) {
+        videoProbe.stop(event.getPlayer());
         firstArrival.disconnect(event.getPlayer());
         addressBook.disconnect(event.getPlayer());
         travelScreen.disconnect(event.getPlayer());
@@ -176,6 +189,18 @@ public final class StargatePlayerEventHandler {
         horizons.disconnect(event.getPlayer());
         dhd.disconnect(event.getPlayer());
     }
+    public void onPlayerUIVideo(PlayerUIVideoEvent event) {
+        videoProbe.event(event);
+        travelScreen.videoEvent(event);
+    }
+
+    void close() {
+        videoProbe.close();
+    }
+
+    public void onNpcEnterArea(net.risingworld.api.events.npc.NpcEnterAreaEvent event) { horizons.npcEnter(event); }
+    public void onNpcLeaveArea(net.risingworld.api.events.npc.NpcLeaveAreaEvent event) { horizons.npcLeave(event); }
+
     public void onPlayerChangePosition(PlayerChangePositionEvent event) { horizons.move(event); }
 
     public void onPlayerSpawn(PlayerSpawnEvent event) {

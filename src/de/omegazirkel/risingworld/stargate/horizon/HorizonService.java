@@ -19,6 +19,7 @@ import de.omegazirkel.risingworld.stargate.visual.GateVisualPlacement;
 import de.omegazirkel.risingworld.stargate.visual.GateVisualStore;
 import de.omegazirkel.risingworld.stargate.ui.StargateChat;
 import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
+import de.omegazirkel.risingworld.stargate.ui.TravelScreenMode;
 import de.omegazirkel.risingworld.stargate.ui.TravelScreenService;
 import net.risingworld.api.utils.Quaternion;
 import de.omegazirkel.risingworld.tools.I18n;
@@ -42,6 +43,7 @@ public final class HorizonService {
     private final GateVisualStore visuals;
     private final TransferStore journal;
     private List<HorizonZone> zones;
+    private final NpcHorizonService npcHorizons;
     private static final class Movement {
         final HorizonEntryTracker tracker = new HorizonEntryTracker();
         boolean queued;
@@ -71,6 +73,8 @@ public final class HorizonService {
         this.network = network; this.transfers = transfers; this.i18n = i18n;
         this.visuals = visuals; this.journal = journal;
         zones = store.all();
+        npcHorizons = new NpcHorizonService(plugin, gates, localDial, network);
+        npcHorizons.reload(zones);
         baselinePlayers();
     }
 
@@ -153,6 +157,7 @@ public final class HorizonService {
     private HorizonZone find(String id) { return zones.stream().filter(z -> z.gateId().equals(id)).findFirst().orElse(null); }
     private void reload() throws SQLException {
         zones = store.all();
+        npcHorizons.reload(zones);
         baselinePlayers();
         for (Preview preview : List.copyOf(previews.values())) removePreview(preview);
     }
@@ -163,9 +168,13 @@ public final class HorizonService {
     /** Called after local gate deletion; the SQLite trigger has already removed persisted bounds. */
     public void gateDeleted(String id) {
         zones = zones.stream().filter(zone -> !zone.gateId().equals(id)).toList();
+        npcHorizons.reload(zones);
         baselinePlayers();
         for (Preview preview : List.copyOf(previews.values())) removePreview(preview);
     }
+
+    public void npcEnter(net.risingworld.api.events.npc.NpcEnterAreaEvent event) { npcHorizons.enter(event); }
+    public void npcLeave(net.risingworld.api.events.npc.NpcLeaveAreaEvent event) { npcHorizons.leave(event); }
 
     public void move(PlayerChangePositionEvent event) {
         if (closed || event.isCancelled() || zones.isEmpty()) return;
@@ -196,19 +205,19 @@ public final class HorizonService {
                     LocalGateStore.Gate destination = gates.gate(localTarget);
                     if (destination == null) return;
                     long startedAt = System.currentTimeMillis();
-                    boolean screenEnabled = StargatePlayerPluginSettings.travelScreenEnabled(player);
+                    TravelScreenMode screenMode = StargatePlayerPluginSettings.travelScreenMode(player);
                     boolean wasInvisible = player.isInvisible();
                     if (!store.beginLocalTravel(uid, wasInvisible)) return;
                     boolean arrivalScheduled = false;
                     try {
                         travelObserver.accept(player, entered);
-                        travelScreen.show(player, startedAt, screenEnabled);
+                        travelScreen.show(player, startedAt, screenMode);
                         player.setInvisible(true);
                         player.setPosition(destination.position());
                         player.setRotation(destination.rotation());
                         reset(player);
                         localTravelObserver.accept(new LocalTravel(player, entered, localTarget));
-                        travelScreen.finishArrival(player, startedAt, screenEnabled, () -> {
+                        travelScreen.finishArrival(player, screenMode.visible() ? startedAt : 0, () -> {
                             player.setInvisible(wasInvisible);
                             Server.savePlayers();
                             try { store.clearLocalTravel(uid); }
@@ -325,6 +334,7 @@ public final class HorizonService {
     }
     public void close() {
         closed = true; movements.clear();
+        npcHorizons.close();
         for (Preview preview : List.copyOf(previews.values())) removePreview(preview);
     }
     private void tell(Player player, String key) { StargateChat.debug(player, i18n.get("tc.stargate.horizon." + key, player)); }

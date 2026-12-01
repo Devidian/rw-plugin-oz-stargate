@@ -29,7 +29,12 @@
       "title": "Plugin Einstellungen für PH_PLUGIN_NAME",
       "debug_messages": "Debug-Meldungen im Chat anzeigen",
       "audio_enabled": "Stargate-Sounds abspielen",
-      "travel_screen_disabled": "Reisebildschirm deaktivieren"
+      "travel_screen": {
+        "label": "Reisebildschirm",
+        "video": "Video",
+        "image": "Standbild",
+        "off": "Aus"
+      }
     },
     "setting": {
       "eventlogs": {

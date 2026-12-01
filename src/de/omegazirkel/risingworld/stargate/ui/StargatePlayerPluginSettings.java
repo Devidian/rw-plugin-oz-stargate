@@ -1,5 +1,7 @@
 package de.omegazirkel.risingworld.stargate.ui;
 
+import java.util.Locale;
+
 import de.omegazirkel.risingworld.OZTools;
 import de.omegazirkel.risingworld.tools.ui.BasePlayerPluginSettingsPanel;
 import de.omegazirkel.risingworld.tools.ui.InventoryOverlayPanel;
@@ -9,6 +11,7 @@ import de.omegazirkel.risingworld.tools.ui.PluginShortcutVisibility;
 import net.risingworld.api.objects.Player;
 import de.omegazirkel.risingworld.stargate.audio.GateAudioService;
 import de.omegazirkel.risingworld.tools.I18n;
+import de.omegazirkel.risingworld.tools.PlayerSettings;
 import de.omegazirkel.risingworld.tools.ui.AdvancedButton;
 import de.omegazirkel.risingworld.tools.ui.AdvancedButtonFactory;
 import net.risingworld.api.ui.UIElement;
@@ -17,7 +20,8 @@ import net.risingworld.api.ui.style.Position;
 import net.risingworld.api.ui.style.Unit;
 
 public class StargatePlayerPluginSettings extends PlayerPluginSettings {
-    public static final String TRAVEL_SCREEN_DISABLED_KEY = "oz.stargate.travelScreenDisabled";
+    private static final String TRAVEL_SCREEN_MODE_KEY = "oz.stargate.travelScreenMode";
+    private static final String TRAVEL_SCREEN_DISABLED_KEY = "oz.stargate.travelScreenDisabled";
     public static final String ADDRESS_MODE_KEY = "oz.stargate.dhdAddressMode";
     public static final String NETWORK_FILTER_KEY = "oz.stargate.dhdShowNetwork";
     public static final String ADDRESS_ALIASES = "ALIASES";
@@ -34,9 +38,18 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
         };
     }
 
-    public static boolean travelScreenEnabled(Player player) {
-        return player == null || OZTools.playerSettings() == null
-                || !OZTools.playerSettings().getBoolean(player.getDbID(), TRAVEL_SCREEN_DISABLED_KEY).orElse(false);
+    public static TravelScreenMode travelScreenMode(Player player) {
+        var settings = OZTools.playerSettings();
+        if (player == null || settings == null) return TravelScreenMode.VIDEO;
+        return storedTravelScreenMode(settings, player.getDbID());
+    }
+
+    static TravelScreenMode storedTravelScreenMode(PlayerSettings settings, int playerId) {
+        TravelScreenMode saved = TravelScreenMode.fromValue(
+                settings.getString(playerId, TRAVEL_SCREEN_MODE_KEY).orElse(null), null);
+        if (saved != null) return saved;
+        return settings.getBoolean(playerId, TRAVEL_SCREEN_DISABLED_KEY).orElse(false)
+                ? TravelScreenMode.OFF : TravelScreenMode.VIDEO;
     }
 
     public static boolean showNetworkGates(Player player) {
@@ -103,43 +116,44 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
                     redrawContent();
                 }));
                 flexWrapper.addChild(audioSetting);
-                OZUIElement travelSetting = defaultSettingsContainer();
-                travelSetting.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel)
-                        .get("tc.settings.travel_screen_disabled", uiPlayer)));
-                travelSetting.addChild(switchButtons(uiPlayer, !travelScreenEnabled(uiPlayer), event -> {
-                    if (OZTools.playerSettings() != null) OZTools.playerSettings().setBoolean(uiPlayer.getDbID(),
-                            TRAVEL_SCREEN_DISABLED_KEY, travelScreenEnabled(uiPlayer));
-                    redrawContent();
-                }));
-                flexWrapper.addChild(travelSetting);
-                OZUIElement addressSetting = defaultSettingsContainer();
+                flexWrapper.addChild(choiceSetting(uiPlayer, "tc.settings.travel_screen.label",
+                        "tc.settings.travel_screen.", TRAVEL_SCREEN_MODE_KEY, travelScreenMode(uiPlayer).name(),
+                        TravelScreenMode.VIDEO.name(), TravelScreenMode.IMAGE.name(), TravelScreenMode.OFF.name()));
+                flexWrapper.addChild(choiceSetting(uiPlayer, "tc.stargate.player.address_mode",
+                        "tc.stargate.player.address_", ADDRESS_MODE_KEY, addressMode(uiPlayer),
+                        ADDRESS_OWN, ADDRESS_ALIASES, ADDRESS_LOCAL, ADDRESS_NETWORK));
+            }
+
+            private OZUIElement choiceSetting(Player player, String labelKey, String labelPrefix,
+                    String settingKey, String selected, String... values) {
+                OZUIElement row = defaultSettingsContainer();
                 I18n language = I18n.getInstance(pluginLabel);
-                addressSetting.addChild(defaultSettingsLabel(language.get("tc.stargate.player.address_mode", uiPlayer)));
+                row.addChild(defaultSettingsLabel(language.get(labelKey, player)));
                 UIElement choices = new UIElement();
                 choices.setPivot(Pivot.LowerLeft);
                 choices.setPosition(0, 100, true);
                 choices.style.width.set(100, Unit.Percent);
                 choices.style.height.set(38, Unit.Pixel);
-                String[] modes = { ADDRESS_OWN, ADDRESS_ALIASES, ADDRESS_LOCAL, ADDRESS_NETWORK };
-                String[] keys = { "own", "aliases", "local", "network" };
-                for (int i = 0; i < modes.length; i++) {
-                    final String mode = modes[i];
-                    AdvancedButton choice = AdvancedButtonFactory.defaultButton(
-                            language.get("tc.stargate.player.address_" + keys[i], uiPlayer), event -> {
-                                if (OZTools.playerSettings() != null)
-                                    OZTools.playerSettings().setString(uiPlayer.getDbID(), ADDRESS_MODE_KEY, mode);
-                                redrawContent();
-                            });
+                float width = 100f / values.length;
+                for (int i = 0; i < values.length; i++) {
+                    String value = values[i];
+                    String label = language.get(labelPrefix + value.toLowerCase(Locale.ROOT), player);
+                    AdvancedButton choice = AdvancedButtonFactory.defaultButton(label, event -> {
+                        if (OZTools.playerSettings() != null) {
+                            OZTools.playerSettings().setString(player.getDbID(), settingKey, value);
+                        }
+                        redrawContent();
+                    });
                     choice.setPivot(Pivot.UpperLeft);
                     choice.style.position.set(Position.Absolute);
-                    choice.style.left.set(i * 25, Unit.Percent);
-                    choice.style.width.set(24, Unit.Percent);
+                    choice.style.left.set(i * width, Unit.Percent);
+                    choice.style.width.set(width - 1, Unit.Percent);
                     choice.style.height.set(30, Unit.Pixel);
-                    choice.setBorderColor(mode.equals(addressMode(uiPlayer)) ? 0x286B43FF : 0x7A5D2AFF);
+                    choice.setBorderColor(value.equals(selected) ? 0x286B43FF : 0x7A5D2AFF);
                     choices.addChild(choice);
                 }
-                addressSetting.addChild(choices);
-                flexWrapper.addChild(addressSetting);
+                row.addChild(choices);
+                return row;
             }
 
         };

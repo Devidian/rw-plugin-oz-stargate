@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.10.1] - 2026-12-01 | Rising World 0.9.4
+
+- Build for Rising World Plugin API 0.9.4.
+- Allow unmounted NPCs to travel through open outgoing local Stargates.
+- Let players choose a video, still image or no travel screen. The bundled image remains the fallback when video playback fails.
+- Provide the admin command /sg testvideo [url] to test client video playback without gate travel.
+
 ## [0.10.0] - 2026-11-28 | OZ Events integration
 
 - Travel, discovery and network events are available through OZ Events with per-event controls. Previous Discord event channel settings are ignored.

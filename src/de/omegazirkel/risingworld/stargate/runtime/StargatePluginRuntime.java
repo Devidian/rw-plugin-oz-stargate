@@ -233,6 +233,7 @@ public final class StargatePluginRuntime {
     }
 
     public void disable() {
+        events.close();
         erasureRegistration.close();
         relayErasureRegistration.close();
         initialGate.close();

@@ -8,7 +8,10 @@ Drive DHD interaction, horizon passage, visuals and audio.
 ## Source and tests
 
 - [`DhdService`](../../src/de/omegazirkel/risingworld/stargate/dhd/DhdService.java) — DHD interaction.
-- [`HorizonService`](../../src/de/omegazirkel/risingworld/stargate/horizon/HorizonService.java) — horizon passage.
+- [`HorizonService`](../../src/de/omegazirkel/risingworld/stargate/horizon/HorizonService.java) — player horizon passage.
+- [`NpcHorizonService`](../../src/de/omegazirkel/risingworld/stargate/horizon/NpcHorizonService.java) — temporary horizon areas and local NPC passage. Land Claim identifies detection-only areas by their hidden name `oz.stargate.horizon` and minimum priority.
+- [`TravelScreenService`](../../src/de/omegazirkel/risingworld/stargate/ui/TravelScreenService.java) — player-selected video, still image or no HUD, with an image fallback and server-side travel deadline.
+- [`VideoProbe`](../../src/de/omegazirkel/risingworld/stargate/runtime/VideoProbe.java) — administrator HUD video diagnostics without a gate transit.
 - [`GateVisualService`](../../src/de/omegazirkel/risingworld/stargate/visual/GateVisualService.java) — gate presentation, including destination model registration before a network arrival.
 - [`GateAudioService`](../../src/de/omegazirkel/risingworld/stargate/audio/GateAudioService.java) — gate audio.
 - [Tests](../../src-test/de/omegazirkel/risingworld/stargate/) cover repository behavior. Verify relevant scenarios before implementing changes.

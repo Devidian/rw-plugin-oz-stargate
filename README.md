@@ -261,3 +261,16 @@ settings no longer route these reports. Configure the event language, retention 
 optional Discord forwarding in OZ Events. Forwarding is disabled by default and
 legacy settings do not enable it. Discord Connect 0.25.2 or later provides the optional threaded transport.
 Per-event switches in this plugin's admin settings are enabled by default. Disabling a switch stops that event report while preserving gameplay.
+
+### Travel screen
+
+Players choose **Video**, **Still image**, or **Off** in their Stargate settings.
+Existing enabled players default to Video and existing disabled players keep Off.
+Video plays the client-accessible URL from `travel.videoUrl` and uses the bundled
+still image if the URL is empty or playback fails. The departure selection also
+applies on the destination server when it supports all three choices.
+
+Administrators can run `/sg testvideo [url]` to test the game's video player
+without traveling. Omit the URL to try the reference WebM clip, or pass a direct
+public HTTP or HTTPS video URL. Each probe logs playback events, closes after
+12 seconds at most, and leaves the travel settings unchanged.

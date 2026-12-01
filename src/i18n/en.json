@@ -29,7 +29,12 @@
       "title": "Plugin Settings for PH_PLUGIN_NAME",
       "debug_messages": "Show debug messages in chat",
       "audio_enabled": "Play Stargate sounds",
-      "travel_screen_disabled": "Disable travel screen"
+      "travel_screen": {
+        "label": "Travel screen",
+        "video": "Video",
+        "image": "Still image",
+        "off": "Off"
+      }
     },
     "setting": {
       "eventlogs": {

@@ -89,7 +89,7 @@ public final class FirstArrivalService {
         if (candidate == null) return;
         boolean wasInvisible = candidate.wasInvisible();
         player.setInvisible(true);
-        travelScreen.show(player, System.currentTimeMillis(), StargatePlayerPluginSettings.travelScreenEnabled(player));
+        travelScreen.show(player, System.currentTimeMillis(), StargatePlayerPluginSettings.travelScreenMode(player));
         try {
             if (transfers.hasIncoming(uid)) { travelScreen.remove(player); return; }
             List<String> free = new ArrayList<>(), incoming = new ArrayList<>();

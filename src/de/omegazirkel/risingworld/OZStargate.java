@@ -52,6 +52,21 @@ public class OZStargate extends Plugin implements Listener, FileChangeListener {
     }
 
     @EventMethod
+    public void onPlayerUIVideo(net.risingworld.api.events.player.ui.PlayerUIVideoEvent event) {
+        runtime.events().onPlayerUIVideo(event);
+    }
+
+    @EventMethod
+    public void onNpcEnterArea(net.risingworld.api.events.npc.NpcEnterAreaEvent event) {
+        runtime.events().onNpcEnterArea(event);
+    }
+
+    @EventMethod
+    public void onNpcLeaveArea(net.risingworld.api.events.npc.NpcLeaveAreaEvent event) {
+        runtime.events().onNpcLeaveArea(event);
+    }
+
+    @EventMethod
     public void onPlayerChangePosition(PlayerChangePositionEvent event) {
         runtime.events().onPlayerChangePosition(event);
     }

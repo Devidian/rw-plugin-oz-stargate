@@ -15,6 +15,13 @@ public class TravelScreenServiceTest {
     }
 
     @Test
+    public void reportsPlaybackFailureWithoutExposingTheVideoUrl() {
+        assertEquals("Stargate travel video playback failed: VideoPlayer cannot play url : [video URL]",
+                TravelScreenService.videoErrorMessage("VideoPlayer cannot play url : https://example.invalid/video.mp4?token=secret"));
+        assertEquals("Stargate travel video playback failed", TravelScreenService.videoErrorMessage(null));
+    }
+
+    @Test
     public void rejectsAbsentOrFutureTimestamp() {
         assertEquals(0L, TravelScreenService.remainingMs(0L, 1_000_000L));
         assertEquals(0L, TravelScreenService.remainingMs(1_002_000L, 1_000_000L));

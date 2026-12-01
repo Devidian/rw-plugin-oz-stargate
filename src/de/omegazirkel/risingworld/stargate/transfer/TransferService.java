@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -19,6 +20,7 @@ import de.omegazirkel.risingworld.stargate.transfer.TransferStore.Base;
 import de.omegazirkel.risingworld.stargate.transfer.TransferStore.Transfer;
 import de.omegazirkel.risingworld.stargate.ui.StargateChat;
 import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
+import de.omegazirkel.risingworld.stargate.ui.TravelScreenMode;
 import de.omegazirkel.risingworld.stargate.ui.TravelScreenService;
 import de.omegazirkel.risingworld.tools.I18n;
 import net.risingworld.api.Server;
@@ -92,10 +94,11 @@ public final class TransferService {
             Map<String, Object> data = capture(player);
             if (data == null) { tell(player, "warp_unavailable"); return false; }
             long startedAt = passage ? System.currentTimeMillis() : 0;
-            boolean screenEnabled = passage && StargatePlayerPluginSettings.travelScreenEnabled(player);
+            TravelScreenMode screenMode = passage ? StargatePlayerPluginSettings.travelScreenMode(player) : TravelScreenMode.OFF;
             if (passage) {
                 data.put("travelStartedAt", startedAt);
-                data.put("travelScreenEnabled", screenEnabled);
+                data.put("travelScreenMode", screenMode.name());
+                data.put("travelScreenEnabled", screenMode.visible());
             }
             String transferId = UUID.randomUUID().toString();
             Transfer transfer = new Transfer(transferId, uid, "OUT", "PREPARED", window.sourceGateId(),
@@ -113,7 +116,7 @@ public final class TransferService {
                 return false;
             }
             if (passage) {
-                if (travelScreen != null) travelScreen.show(player, startedAt, screenEnabled);
+                if (travelScreen != null) travelScreen.show(player, startedAt, screenMode);
                 player.setInvisible(true);
             }
             tell(player, "warp_preparing");
@@ -495,7 +498,6 @@ public final class TransferService {
     }
 
     private void finishVisibleArrival(Player player, Transfer transfer, JsonObject incoming) {
-        boolean screenEnabled = incoming.has("travelScreenEnabled") && incoming.get("travelScreenEnabled").getAsBoolean();
         if (travelScreen == null) {
             restoreVisibility(player, incoming);
             arrivalPlayerSoundObserver.accept(player, transfer.gateId());
@@ -503,7 +505,7 @@ public final class TransferService {
             return;
         }
         long startedAt = showIncomingScreen(player, transfer, incoming);
-        travelScreen.finishArrival(player, startedAt, screenEnabled, () -> {
+        travelScreen.finishArrival(player, startedAt, () -> {
             restoreVisibility(player, incoming);
             if (player.isConnected()) arrivalPlayerSoundObserver.accept(player, transfer.gateId());
             clearPendingArrival(transfer);
@@ -520,16 +522,25 @@ public final class TransferService {
     }
 
     private long showIncomingScreen(Player player, Transfer transfer, JsonObject incoming) {
-        if (travelScreen == null || !incoming.has("travelScreenEnabled")
-                || !incoming.get("travelScreenEnabled").getAsBoolean()) return 0;
+        TravelScreenMode mode = incomingTravelScreenMode(incoming);
+        if (travelScreen == null || !mode.visible()) return 0;
         try {
             long startedAt = store.arrivalScreenStart(transfer.uid(), transfer.id(), System.currentTimeMillis());
-            travelScreen.show(player, startedAt, true);
+            travelScreen.show(player, startedAt, mode);
             return startedAt;
         } catch (SQLException ex) {
             log("Cannot start incoming travel screen", ex);
             return 0;
         }
+    }
+
+    static TravelScreenMode incomingTravelScreenMode(JsonObject incoming) {
+        JsonElement mode = incoming.get("travelScreenMode");
+        String value = mode != null && mode.isJsonPrimitive() && mode.getAsJsonPrimitive().isString()
+                ? mode.getAsString() : null;
+        JsonElement legacy = incoming.get("travelScreenEnabled");
+        boolean enabled = legacy != null && legacy.isJsonPrimitive() && legacy.getAsBoolean();
+        return TravelScreenMode.fromValue(value, enabled ? TravelScreenMode.VIDEO : TravelScreenMode.OFF);
     }
 
     private Map<String, Object> capture(Player player) {

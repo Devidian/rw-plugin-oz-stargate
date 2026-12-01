@@ -39,6 +39,7 @@ public class PluginSettings {
 	public boolean networkEnabled = false;
 	public boolean forbidChangeGameMode = true;
 	public String audioTheme = "silent";
+	public String travelVideoUrl = "";
 	public int audioVolume = 70;
 	public int discoverySuccessPercent = 75;
 	public int discoveryRadiusSectors = 10;
@@ -99,6 +100,7 @@ public class PluginSettings {
 					defaults.getOrDefault("network.enabled", "false")));
 			forbidChangeGameMode = Boolean.parseBoolean(settings.getOrDefault("forbiddenActions.ChangeGameMode",
 					defaults.getOrDefault("forbiddenActions.ChangeGameMode", "true")));
+			travelVideoUrl = settings.getOrDefault("travel.videoUrl", defaults.getOrDefault("travel.videoUrl", "")).trim();
 			String selectedTheme = settings.getOrDefault("audio.theme", defaults.getOrDefault("audio.theme", "silent"));
 			audioTheme = availableAudioThemes().contains(selectedTheme) ? selectedTheme : "silent";
 			try { audioVolume = Math.max(0, Math.min(100, Integer.parseInt(settings.getOrDefault("audio.volume",
