@@ -5,8 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,12 +16,15 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import de.omegazirkel.risingworld.OZStargate;
 import de.omegazirkel.risingworld.stargate.PluginSettings;
@@ -81,6 +86,8 @@ public final class GateNetworkClient implements WebSocketHandler {
     private Consumer<String> gateDeletedObserver = id -> { };
     private de.omegazirkel.risingworld.stargate.DiscordEvents discordEvents;
     private boolean dialSequenceSupported;
+    private boolean entryGatesSupported;
+    private String entryGatesRequestId;
     private final Map<String, DialWindow> windows = new HashMap<>();
     private TransferService transfers;
     private LocalDialService localDial;
@@ -98,6 +105,18 @@ public final class GateNetworkClient implements WebSocketHandler {
     private boolean hostMissing;
     private String detectedHost;
     private String hostLookupRequestId;
+    private String challengeRequestId;
+    private String initRequestId;
+    private String compatibilityRequestId;
+    private boolean compatibilitySupported;
+    private String waitForWorldId;
+    private String expectedNetworkCode;
+    private boolean recoveringPreviousMembership;
+    private String passwordUpdateId;
+    private boolean transferEndpointSupported;
+    private boolean relayCredentialsSupported;
+    private boolean passwordSynchronized;
+    private boolean registeredPasswordProtected;
     private static final String LOCAL_PREFIX = "LOCAL";
 
     public void setGateDeletedObserver(Consumer<String> observer) { gateDeletedObserver = observer; }
@@ -149,6 +168,26 @@ public final class GateNetworkClient implements WebSocketHandler {
         if (!isReady()) { callback.accept(null); return; }
         sendRequest("syncAddressBook", player, Map.of("uid", player.getUID(), "pending", pending),
                 null, null, null, null, callback);
+    }
+
+    public void syncEntryGate() {
+        if (!isReady() || !entryGatesSupported || !settings.networkEnabled) return;
+        try {
+            String id = gates.entryGate();
+            if (id != null && (gates.globalAddress(id) == null || registrationPending(id))) return;
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("gateId", id);
+            send("setEntryGate", UUID.randomUUID().toString(), payload, networkCode);
+        } catch (SQLException ex) {
+            OZStargate.logger().error("Cannot sync Stargate entry gate: " + ex.getMessage());
+        }
+    }
+
+    private void refreshEntryGates() {
+        if (isReady() && entryGatesSupported && settings.networkEnabled) {
+            entryGatesRequestId = UUID.randomUUID().toString();
+            send("getEntryGates", entryGatesRequestId, Map.of(), networkCode);
+        }
     }
 
     private void clearRequests() {
@@ -262,11 +301,44 @@ public final class GateNetworkClient implements WebSocketHandler {
         return isReady() && send(type, requestId, payload, networkCode);
     }
 
+    public boolean transferEndpointSupported() { return transferEndpointSupported; }
+
+    public boolean acceptsTransferCredentials() {
+        return transferEndpointSupported && relayCredentialsSupported;
+    }
+
+    public boolean acceptsNativeTransfer() {
+        return !Server.isPassworded() || registeredPasswordProtected && passwordSynchronized
+                && !settings.serverPassword.isEmpty();
+    }
+
+    public void syncServerPassword() {
+        passwordSynchronized = false;
+        if (!isReady()) return;
+        registeredPasswordProtected = Server.isPassworded();
+        if (!relayCredentialsSupported) {
+            if (registeredPasswordProtected || !settings.serverPassword.isEmpty())
+                OZStargate.logger().warn("Stargate password-protected travel requires authenticated relay credential support");
+            return;
+        }
+        passwordUpdateId = UUID.randomUUID().toString();
+        if (!send("updateServerPassword", passwordUpdateId, Map.of(
+                "password", settings.serverPassword, "passwordProtected", registeredPasswordProtected), networkCode)) {
+            passwordUpdateId = null;
+            OZStargate.logger().warn("Cannot synchronize the local Stargate server password");
+        }
+    }
+
     public void start() {
         if (!settings.networkEnabled) return;
         String uri = settings.relayUrl;
         if (!uri.startsWith("wss://") && !uri.startsWith("ws://")) {
             OZStargate.logger().error("Invalid Stargate relay URL");
+            return;
+        }
+        String key = serverKey();
+        if (!key.isEmpty() && (!key.matches("[a-f0-9]{64}") || !uri.startsWith("wss://"))) {
+            OZStargate.logger().error("Stargate relay identity requires a valid server key and WSS");
             return;
         }
         socket = new WSClientEndpoint(uri, this);
@@ -279,6 +351,9 @@ public final class GateNetworkClient implements WebSocketHandler {
         clearRequests();
         remoteStates.clear();
         dialSequenceSupported = false;
+        entryGatesSupported = false;
+        entryGatesRequestId = null;
+        if (addressBook != null) addressBook.setEntryGates(Map.of());
         hostMissing = false;
         detectedHost = null;
         hostLookupRequestId = null;
@@ -297,6 +372,7 @@ public final class GateNetworkClient implements WebSocketHandler {
     }
 
     private void stopSocket() {
+        clearTransferSession();
         if (socket != null) {
             socket.setHandler(null);
             socket.shutdown();
@@ -304,57 +380,175 @@ public final class GateNetworkClient implements WebSocketHandler {
         socket = null;
     }
 
+    private void clearTransferSession() {
+        challengeRequestId = null;
+        initRequestId = null;
+        compatibilityRequestId = null;
+        compatibilitySupported = false;
+        waitForWorldId = null;
+        expectedNetworkCode = null;
+        recoveringPreviousMembership = false;
+        passwordUpdateId = null;
+        transferEndpointSupported = false;
+        relayCredentialsSupported = false;
+        passwordSynchronized = false;
+        registeredPasswordProtected = false;
+        if (transfers != null) transfers.clearEndpoints();
+    }
+
+    private static String serverKey() {
+        return System.getenv().getOrDefault("STARGATE_SERVER_KEY", "");
+    }
+
     @Override public void onConnected(WSClientEndpoint endpoint) {
         dispatcher.dispatch(() -> {
             if (endpoint != socket) return;
             networkCode = null;
-            Map<String, String> world = new HashMap<>();
-            for (String key : List.of("World_GameMode", "World_OreAmount", "Settings_BlueprintsRequireResources",
-                    "Settings_GameMode", "Settings_OreSmeltingDurationFactor")) {
-                String value = Server.getOption(key);
-                world.put(key, value == null || value.isBlank() ? "(unset)" : value.trim());
-            }
-            List<String> plugins = new ArrayList<>();
-            for (Plugin candidate : plugin.getAllPlugins()) {
-                plugins.add(candidate.getDescription("name") + ":" + candidate.getDescription("version"));
-            }
-            String host = settings.relayAdvertisedHost;
-            if (host == null || host.isBlank()) {
-                if (detectedHost == null) {
-                    hostMissing = true;
-                    hostLookupRequestId = UUID.randomUUID().toString();
-                    if (!send("resolveHost", hostLookupRequestId, Map.of(), null))
-                        OZStargate.logger().warn("Cannot request public game-server host from relay");
-                    return;
-                }
-                host = detectedHost;
-            }
-            if (host == null || host.isBlank() || host.contains("/") || host.contains(":")) {
-                hostMissing = true;
-                OZStargate.logger().error("Cannot resolve game-server host; set relay.advertisedHost in Stargate settings");
-                return;
-            }
-            hostMissing = false;
-            int port = Server.getPort();
-            String identity = host + ":" + port + "/" + World.getName();
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("dialSequenceVersion", 1);
-            payload.put("travelEnabled", settings.networkEnabled);
-            serverId = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
-            payload.put("serverId", serverId);
-            payload.put("name", Server.getName());
-            payload.put("host", host);
-            payload.put("port", port);
-            payload.put("world", world);
-            payload.put("plugins", plugins);
-            payload.put("forbiddenActions", Map.of("ChangeGameMode", settings.forbidChangeGameMode));
-            payload.put("override", settings.networkCodeOverride);
-            send("initNetwork", UUID.randomUUID().toString(), payload, null);
+            registerNetwork(null);
         });
     }
 
+    private void registerNetwork(String challenge) {
+        String previousCode = settings.networkCodeTrusted;
+        boolean holdMembership = recoveringPreviousMembership || transfers != null && transfers.hasUnresolvedCustody();
+        if (holdMembership && previousCode.isBlank()) {
+            OZStargate.logger().warn("Stargate network registration requires its previous code to reconcile unresolved transfers");
+            return;
+        }
+        boolean automaticV2 = !holdMembership && settings.automaticNetworkV2 && settings.networkCodeOverride.isBlank();
+        if (automaticV2 && !World.isInitialized()) {
+            awaitWorldInitialization();
+            return;
+        }
+        if ((automaticV2 || previousCode.startsWith("v2:")) && !compatibilitySupported) {
+            compatibilityRequestId = UUID.randomUUID().toString();
+            send("getNetworkCompatibility", compatibilityRequestId, Map.of(), null);
+            return;
+        }
+        NetworkCompatibilityProfile.Assessment profile = automaticV2
+                ? NetworkCompatibilityProfile.current(settings.forbidChangeGameMode) : null;
+        if (profile != null && profile.code() == null) {
+            OZStargate.logger().warn("Stargate V2 membership unavailable: " + profile.unknown());
+            return;
+        }
+        String host = settings.relayAdvertisedHost;
+        if (host == null || host.isBlank()) {
+            if (detectedHost == null) {
+                hostMissing = true;
+                hostLookupRequestId = UUID.randomUUID().toString();
+                if (!send("resolveHost", hostLookupRequestId, Map.of(), null))
+                    OZStargate.logger().warn("Cannot request public game-server host from relay");
+                return;
+            }
+            host = detectedHost;
+        }
+        if (host == null || host.isBlank() || host.contains("/") || host.contains(":")) {
+            hostMissing = true;
+            OZStargate.logger().error("Cannot resolve game-server host; set relay.advertisedHost in Stargate settings");
+            return;
+        }
+        hostMissing = false;
+        if (challenge == null && !serverKey().isEmpty()) {
+            challengeRequestId = UUID.randomUUID().toString();
+            if (!send("getServerChallenge", challengeRequestId, Map.of(), null))
+                OZStargate.logger().warn("Cannot request Stargate relay authentication challenge");
+            return;
+        }
+        Map<String, String> world = new HashMap<>();
+        for (String key : List.of("World_GameMode", "World_OreAmount", "Settings_BlueprintsRequireResources",
+                "Settings_GameMode", "Settings_OreSmeltingDurationFactor")) {
+            String value = Server.getOption(key);
+            world.put(key, value == null || value.isBlank() ? "(unset)" : value.trim());
+        }
+        List<String> plugins = new ArrayList<>();
+        for (Plugin candidate : plugin.getAllPlugins()) {
+            plugins.add(candidate.getDescription("name") + ":" + candidate.getDescription("version"));
+        }
+        int port = Server.getPort();
+        String identity = host + ":" + port + "/" + World.getName();
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("dialSequenceVersion", 1);
+        payload.put("transferEndpoint", true);
+        payload.put("serverCredentials", !serverKey().isEmpty());
+        registeredPasswordProtected = Server.isPassworded();
+        payload.put("passwordProtected", registeredPasswordProtected);
+        payload.put("travelEnabled", settings.networkEnabled);
+        serverId = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
+        payload.put("serverId", serverId);
+        payload.put("name", Server.getName());
+        payload.put("host", host);
+        payload.put("port", port);
+        payload.put("world", world);
+        payload.put("plugins", plugins);
+        payload.put("forbiddenActions", Map.of("ChangeGameMode", settings.forbidChangeGameMode));
+        payload.put("override", holdMembership && !previousCode.startsWith("v2:") ? previousCode : settings.networkCodeOverride);
+        if (compatibilitySupported) payload.put("compatibilityProtocol", 2);
+        if (holdMembership) payload.put("custodyNetworkCode", previousCode);
+        if (profile != null) {
+            payload.put("automaticNetworkVersion", 2);
+            payload.put("compatibilityProfile", profile.wireProfile());
+        }
+        expectedNetworkCode = holdMembership ? previousCode : profile == null ? null : profile.code();
+        if (challenge != null) {
+            try {
+                Mac mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(HexFormat.of().parseHex(serverKey()), "HmacSHA256"));
+                String signed = String.join("\n", "stargate-server-init", serverId, challenge);
+                payload.put("serverProof", HexFormat.of().formatHex(mac.doFinal(signed.getBytes(StandardCharsets.UTF_8))));
+            } catch (GeneralSecurityException | IllegalArgumentException ex) {
+                OZStargate.logger().error("Cannot sign Stargate relay authentication challenge");
+                return;
+            }
+        }
+        initRequestId = UUID.randomUUID().toString();
+        send("initNetwork", initRequestId, payload, null);
+    }
+
+    private void awaitWorldInitialization() {
+        if (waitForWorldId != null) return;
+        String id = UUID.randomUUID().toString();
+        waitForWorldId = id;
+        plugin.executeDelayed(1f, () -> {
+            if (!id.equals(waitForWorldId)) return;
+            waitForWorldId = null;
+            if (socket != null && socket.isConnected()) registerNetwork(null);
+        });
+    }
+
+    public void showCompatibility(Player player) {
+        NetworkCompatibilityProfile.Assessment profile = NetworkCompatibilityProfile.current(settings.forbidChangeGameMode);
+        String prefix = "tc.stargate.network.compatibility.";
+        String mode = !settings.networkCodeOverride.isBlank() ? "manual"
+                : settings.automaticNetworkV2 ? "v2" : "legacy";
+        StargateChat.debug(player, i18n.get(prefix + "mode", player)
+                .replace("PH_MODE", i18n.get(prefix + mode, player)));
+        for (String field : NetworkCompatibilityProfile.FIELDS) {
+            String reason = profile.unknown().get(field);
+            String value = reason == null ? profile.values().get(field).toString() : i18n.get(prefix + reason, player);
+            StargateChat.debug(player, i18n.get(prefix + "field", player)
+                    .replace("PH_FIELD", i18n.get(prefix + field, player)).replace("PH_VALUE", value));
+        }
+        String code = profile.code();
+        StargateChat.debug(player, i18n.get(prefix + "prospective", player)
+                .replace("PH_CODE", code == null ? i18n.get(prefix + "unavailable", player) : code));
+    }
+
     @Override public void onDisconnected() {
-        dispatcher.dispatch(() -> { boolean wasReady = networkCode != null; networkCode = null; detectedHost = null; hostLookupRequestId = null; dialSequenceSupported = false; clearRequests(); windows.clear(); remoteStates.clear(); notifyStateObservers(); if (wasReady && discordEvents != null) discordEvents.networkDisconnected(); });
+        dispatcher.dispatch(() -> {
+            boolean wasReady = networkCode != null;
+            networkCode = null;
+            detectedHost = null;
+            hostLookupRequestId = null;
+            dialSequenceSupported = false;
+            entryGatesSupported = false;
+            if (addressBook != null) addressBook.setEntryGates(Map.of());
+            clearTransferSession();
+            clearRequests();
+            windows.clear();
+            remoteStates.clear();
+            notifyStateObservers();
+            if (wasReady && discordEvents != null) discordEvents.networkDisconnected();
+        });
     }
 
     @Override public void onTextMessage(String text) {
@@ -364,7 +558,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                     || !message.has("payload") || !message.get("payload").isJsonObject()) return;
             dispatcher.dispatch(() -> handle(message));
         } catch (RuntimeException ex) {
-            OZStargate.logger().warn("Invalid Stargate relay response: " + ex.getMessage());
+            OZStargate.logger().warn("Invalid Stargate relay response");
         }
     }
 
@@ -390,13 +584,55 @@ public final class GateNetworkClient implements WebSocketHandler {
                 return;
             }
             detectedHost = host;
-            onConnected(socket);
+            registerNetwork(null);
             return;
         }
+        if (requestId.equals(compatibilityRequestId)) {
+            compatibilityRequestId = null;
+            JsonElement versions = payload.get("versions");
+            if (type.equals("networkCompatibility") && versions != null && versions.isJsonArray()
+                    && versions.getAsJsonArray().contains(new JsonPrimitive(2))) {
+                compatibilitySupported = true;
+                registerNetwork(null);
+            } else OZStargate.logger().warn("Stargate network V2 requires a compatible relay");
+            return;
+        }
+        if (type.equals("serverChallenge")) {
+            if (!requestId.equals(challengeRequestId)) return;
+            challengeRequestId = null;
+            JsonElement value = payload.get("challenge");
+            if (value != null && value.isJsonPrimitive() && value.getAsString().matches("[a-f0-9]{64}"))
+                registerNetwork(value.getAsString());
+            return;
+        }
+        if (requestId.equals(passwordUpdateId)) {
+            passwordUpdateId = null;
+            passwordSynchronized = type.equals("serverPasswordUpdated");
+            if (!passwordSynchronized) OZStargate.logger().warn("Stargate relay did not synchronize the local server password");
+            if (transfers != null) transfers.resume();
+            return;
+        }
+        if (type.equals("error") && requestId.equals(initRequestId)) {
+            initRequestId = null;
+            if (!recoveringPreviousMembership && !settings.networkCodeTrusted.isBlank() && payload.has("code")
+                    && payload.get("code").getAsString().equals("network_custody_pending")) {
+                recoveringPreviousMembership = true;
+                OZStargate.logger().warn("Stargate will keep its previous membership until outstanding transfers settle");
+                registerNetwork(null);
+                return;
+            }
+        }
         if (type.equals("networkReady")) {
+            if (!requestId.equals(initRequestId)) return;
+            initRequestId = null;
+            String acceptedCode = payload.get("networkCode").getAsString();
+            if (expectedNetworkCode != null && !expectedNetworkCode.equals(acceptedCode)) {
+                OZStargate.logger().error("Stargate relay returned an unexpected network membership");
+                return;
+            }
             boolean changed = payload.has("changed") && payload.get("changed").getAsBoolean();
             String previousCode = settings.networkCodeTrusted;
-            networkCode = payload.get("networkCode").getAsString();
+            networkCode = acceptedCode;
             relayErasureSupported = false;
             dialSequenceSupported = payload.has("dialSequenceVersion") && payload.get("dialSequenceVersion").getAsInt() == 1;
             if (addressBook != null && previousCode != null && !previousCode.isBlank()
@@ -407,6 +643,10 @@ public final class GateNetworkClient implements WebSocketHandler {
                 return;
             }
             settings.trustNetworkCode(networkCode);
+            transferEndpointSupported = payload.has("transferEndpoint") && payload.get("transferEndpoint").getAsBoolean();
+            relayCredentialsSupported = !serverKey().isEmpty() && settings.relayUrl.startsWith("wss://")
+                    && payload.has("serverCredentials") && payload.get("serverCredentials").getAsBoolean();
+            syncServerPassword();
             if (hasErasureKey() && payload.has("playerErasure") && payload.get("playerErasure").getAsBoolean()) {
                 erasureProbeId = UUID.randomUUID().toString();
                 try {
@@ -424,12 +664,34 @@ public final class GateNetworkClient implements WebSocketHandler {
                         ? "tc.stargate.discord.events.reason_profile"
                         : "tc.stargate.discord.events.reason_override");
             }
+            entryGatesSupported = payload.has("entryGates") && payload.get("entryGates").getAsBoolean();
             syncLocalGates();
+            syncEntryGate();
+            refreshEntryGates();
             syncLegacyLocalAddresses();
             syncAliases();
             for (Player online : Server.getAllPlayers()) updatePlayer(online);
             notifyStateObservers();
-            if (transfers != null) transfers.resume();
+            if (transfers != null && passwordUpdateId == null) transfers.resume();
+            return;
+        }
+        if (type.equals("entryGatesChanged")) { refreshEntryGates(); return; }
+        if (type.equals("entryGateSet")) { refreshEntryGates(); return; }
+        if (type.equals("entryGates")) {
+            if (!requestId.equals(entryGatesRequestId)) return;
+            entryGatesRequestId = null;
+            Map<String, String> entries = new HashMap<>();
+            for (JsonElement row : payload.getAsJsonArray("gates")) {
+                JsonObject gate = row.getAsJsonObject();
+                String id = gate.get("gateId").getAsString();
+                String address = gate.get("address").getAsString();
+                entries.put(id, address);
+                if (addressBook != null) addressBook.setGateDetails(id, address,
+                        gate.has("localAddress") && !gate.get("localAddress").isJsonNull()
+                                ? gate.get("localAddress").getAsString() : null,
+                        gate.has("alias") ? gate.get("alias").getAsString() : "");
+            }
+            if (addressBook != null) addressBook.setEntryGates(entries);
             return;
         }
         if (type.equals("gateState")) { handleGateState(payload); return; }
@@ -456,6 +718,7 @@ public final class GateNetworkClient implements WebSocketHandler {
             switch (type) {
                 case "incomingTransfer" -> { transfers.incoming(payload); return; }
                 case "transferAccepted" -> { transfers.accepted(payload); return; }
+                case "transferEndpoint" -> { transfers.endpoint(requestId, payload); return; }
                 case "transferReleased" -> { transfers.released(payload); return; }
                 case "transferFailed", "transferAborted" -> { transfers.failed(payload); return; }
                 case "transferDone", "transferDoneAck" -> { transfers.done(payload); return; }
@@ -486,6 +749,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                         gates.setGlobalAddress(gateId, payload.has("address")
                                 ? payload.get("address").getAsString() : gateId);
                         syncAlias(gateId);
+                        syncEntryGate();
                         if (addressBook != null) for (Player online : Server.getAllPlayers()) addressBook.sync(online);
                         break;
                     }
@@ -499,8 +763,9 @@ public final class GateNetworkClient implements WebSocketHandler {
                     }
                     tell(player, "registered", "PH_GATE", gateId);
                     syncAlias(gateId);
+                    syncEntryGate();
                 }
-                case "gateUnregistered" -> { gates.delete(request.gateId()); gateDeletedObserver.accept(request.gateId()); tell(player, "unregistered", "PH_GATE", request.gateId()); }
+                case "gateUnregistered" -> { gates.delete(request.gateId()); gateDeletedObserver.accept(request.gateId()); syncEntryGate(); tell(player, "unregistered", "PH_GATE", request.gateId()); }
                 case "addressList" -> {
                     JsonArray list = payload.getAsJsonArray("gates");
                     List<String> ids = new ArrayList<>();
@@ -677,8 +942,7 @@ public final class GateNetworkClient implements WebSocketHandler {
     }
 
     private void registerLocalGate(String id) {
-        if (!isReady() || !settings.networkEnabled || !isLocalGateId(id)
-                || requests.values().stream().anyMatch(r -> r.type().equals("registerExistingGate") && id.equals(r.gateId()))) return;
+        if (!isReady() || !settings.networkEnabled || !isLocalGateId(id) || registrationPending(id)) return;
         String requestId = UUID.randomUUID().toString();
         requests.put(requestId, new Request("registerExistingGate", null, null, null, id, null, null, null));
         if (!send("registerGate", requestId, Map.of("gateId", id), networkCode)) {
@@ -690,12 +954,18 @@ public final class GateNetworkClient implements WebSocketHandler {
         });
     }
 
+    private boolean registrationPending(String id) {
+        return requests.values().stream().anyMatch(request ->
+                request.type().equals("registerExistingGate") && id.equals(request.gateId()));
+    }
+
     public void unregister(Player player, String gateId) {
         try {
             if (!gates.exists(gateId)) { tell(player, "not_owned", "PH_GATE", gateId); return; }
             if (gates.globalAddress(gateId) == null) {
                 gates.delete(gateId);
                 gateDeletedObserver.accept(gateId);
+                syncEntryGate();
                 tell(player, "unregistered", "PH_GATE", gateId);
                 return;
             }

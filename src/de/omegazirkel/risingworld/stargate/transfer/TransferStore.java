@@ -69,6 +69,15 @@ public final class TransferStore {
         return transfers;
     }
 
+    public synchronized boolean hasUnresolvedCustody() throws SQLException {
+        try (Statement statement = db.createStatement(); ResultSet result = statement.executeQuery("""
+                SELECT EXISTS(SELECT 1 FROM stargate_transfers WHERE state NOT IN ('DONE','CANCELLED'))
+                    OR EXISTS(SELECT 1 FROM stargate_visitor_base)
+                """)) {
+            return result.next() && result.getBoolean(1);
+        }
+    }
+
     public synchronized boolean transition(String id, String from, String to) throws SQLException {
         try (PreparedStatement statement = db.prepareStatement("UPDATE stargate_transfers SET state=?,updated_at=? WHERE transfer_id=? AND state=?")) {
             statement.setString(1, to);

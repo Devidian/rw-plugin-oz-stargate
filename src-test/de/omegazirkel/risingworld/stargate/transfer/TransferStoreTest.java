@@ -46,9 +46,11 @@ public class TransferStoreTest {
             assertFalse(store.completeOutgoing(before));
             assertEquals("DONE", store.byId("travel-2").state());
             assertEquals("RESTORE_PENDING", store.base("player-2").state());
+            assertTrue(store.hasUnresolvedCustody());
             assertTrue(store.consumeBase("player-2", "RESTORE_PENDING"));
             assertFalse(store.consumeBase("player-2", "RESTORE_PENDING"));
             assertTrue(store.active().isEmpty());
+            assertFalse(store.hasUnresolvedCustody());
         }
     }
 

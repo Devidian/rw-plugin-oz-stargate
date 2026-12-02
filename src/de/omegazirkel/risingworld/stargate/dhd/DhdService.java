@@ -51,6 +51,7 @@ public final class DhdService {
         boolean loading;
         boolean failed;
         boolean startGate;
+        boolean entryGate;
         boolean showNetwork;
         String search = "";
         Session(Player player, DhdStore.Binding binding, String gateId) {
@@ -161,7 +162,7 @@ public final class DhdService {
             return;
         }
         Session session = new Session(player, binding, gateId);
-        try { session.startGate = gates.isStartGate(gateId); }
+        try { session.startGate = gates.isStartGate(gateId); session.entryGate = gateId.equals(gates.entryGate()); }
         catch (SQLException ex) { databaseError(player, ex); return; }
         session.overlay = new DhdOverlay(session, this, network, i18n);
         sessions.put(uid, session);
@@ -405,6 +406,33 @@ public final class DhdService {
                             plugin.executeDelayed(.1f, () -> {
                                 if (player.isConnected()) open(player, source, session.binding);
                             });
+                        } catch (SQLException ex) { databaseError(player, ex); }
+                    }));
+        });
+    }
+
+    boolean isEntryAddress(String address) {
+        return addressBook != null && addressBook.isEntryAddress(address);
+    }
+
+    void selectEntryGate(Session session) {
+        if (!valid(session) || !session.player.isAdmin() || session.entryGate) return;
+        Player player = session.player;
+        String gateId = session.gateId;
+        close(session);
+        plugin.executeDelayed(.1f, () -> {
+            if (!player.isConnected()) return;
+            player.showMessageBox(MessageBoxButtons.Yes_No,
+                    i18n.get("tc.stargate.dhd.entry_gate_title", player),
+                    i18n.get("tc.stargate.dhd.entry_gate_confirm", player), 0,
+                    answer -> plugin.enqueue(() -> {
+                        if (!player.isConnected() || !player.isAdmin() || answer != 0) return;
+                        try {
+                            if (!gates.exists(gateId) || !nearSource(player, session)) { tell(player, "unavailable"); return; }
+                            gates.setEntryGate(gateId);
+                            network.syncEntryGate();
+                            addressesChanged();
+                            plugin.executeDelayed(.1f, () -> { if (player.isConnected()) open(player, gateId, session.binding); });
                         } catch (SQLException ex) { databaseError(player, ex); }
                     }));
         });

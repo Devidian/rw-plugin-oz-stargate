@@ -22,9 +22,72 @@ Remote gate transitions and their animation timestamps are tracked on the game s
 
 `settings.<world>.json` contains `relay.url`, the required `relay.advertisedHost` (reachable IPv4 or DNS name), optional `networkCode.override`, `networkCode.trusted`, and `forbiddenActions.ChangeGameMode` (default `true`). The trusted code is written by the relay response and shown read-only in the admin workflow. The computed network code includes the forbidden-action flags; it is a routing value, not a secret. The default relay URL is `wss://sgn.omega-zirkel.de/ws`. Use the relay only with a controlled group of trusted servers behind TLS.
 
+### Automatic compatibility profile V2
+
+Legacy automatic grouping remains the default. Enable `networkCode.automaticV2`
+in the Stargate admin settings once the relay supports V2. A nonempty
+`networkCode.override` has precedence. Before switching, use the admin command
+`/sg compatibility` to see the normalized fields, any unavailable values,
+and the prospective V2 code.
+
+V2 uses the game mode, Stargate's game-mode change restriction,
+blueprint resource requirement, loaded-world ore availability and crafting
+progression. The dedicated server's mode and the saved world mode must agree.
+The plugin reads only the saved mode from the game-owned world metadata
+database, using a read-only connection. The `World_GameMode` property sets the
+mode when a world is created. For ore, the loaded-world API supplies the
+effective availability. The dedicated runtime supplies the default game mode
+and boolean settings when they are omitted from `server.properties`. An
+unavailable required value or an unsupported relay prevents automatic V2
+registration. Local gates remain usable.
+
+Plugin names and versions, smelting, shared crafting progression, item
+durability and server identity are outside the profile. Grouping by the V2
+code leaves transfer protocol checks and inventory serialization in the
+transfer workflow.
+
+Upgrade the relay first. Pause travel and settle both relay transfer records
+and local pending or held inventories before switching profiles. The plugin
+can reconnect to its last trusted membership for recovery when custody is
+unresolved. Once reconciled, reconnect the plugin to the relay to apply the
+selected profile. Gate IDs and Entry Gate selection follow a successful switch.
+Discovery rows follow the gates they describe, including when those gate
+owners switch at different times. To roll back, first return the participating
+servers to their previous routing settings with the upgraded binaries.
+Verify membership, Entry Gates and discoveries before downgrading either
+binary. Keep consistent backups of the relay database and participating game
+and plugin data for the change.
+
 Phase 3A records a player's UID, name, world play time, and permission group per server when the player connects, spawns, or changes group. Admins can inspect available observations with `/sg trust [UID]`. It does not calculate a trust score or move inventory. With `forbiddenActions.ChangeGameMode=true`, attempted game-mode changes are cancelled and show a localized native error dialog.
 
 Phase 3B adds `/sg warp <target gate>` after a successful dial; phase 4 makes it available to all players. Inventory and clothes are secured in a durable SQLite journal, removed and saved before the server-change prompt. The target must claim the transfer before applying it at spawn. Declined or expired unclaimed travel restores source custody; ambiguous partial application requires review. The target's previous inventory/clothes are kept separately and restored on its next ordinary login after return travel. Health, hunger, thirst, and stamina travel within target-supported bounds; permissions and game mode remain local. Basic travel and controlled source-restart recovery passed player acceptance. Phase-4 non-admin travel, cancellation restoration and management/debug access denial also passed player acceptance.
+
+### Password-protected destinations
+
+Set `travel.serverPassword` in the destination's world settings to the
+password configured by the Rising World server. The default is empty.
+Keep that file private. The password is managed in the file and omitted
+from the in-game settings editor. Emptying it removes the relay's copy after
+the next successful synchronization. If the game server still requires a
+password, native arrivals are then rejected before inventory custody.
+
+Use the upgraded relay over WSS. Supply each trusted participant's own
+64-character lowercase hex key through `STARGATE_SERVER_KEY` and register it
+on the relay under the server's UUID. The UUID is the Java name UUID of UTF-8
+`<advertised host>:<game port>/<world name>`. Keep the advertised host stable
+and provision the relay's separate encryption key before enabling credentials.
+Sync passwords again if the game's server password changes. A protected transfer
+requires an authenticated source and a synchronized destination. Through legacy
+relays or peers, ordinary unprotected travel keeps its existing protocol.
+
+The relay shares the password with the authenticated source only for an
+accepted player transfer. The plugin resolves the endpoint before clearing
+inventory and retains the password in memory only until native redirection or
+abort. The source server, relay and native game redirection are part of the trust
+boundary. An authorized source operator can obtain the destination password.
+Treat every authenticated same-network participant as trusted for that purpose.
+The redirection callback reports the player's decision. Arrival and claim still
+determine whether the transfer completed.
 
 ## Development: local sector ownership
 
@@ -47,7 +110,7 @@ addresses stay local if the network is enabled later.
 
 ## Installation
 
-Requires OZ Tools and PluginAPI 0.9.3.2. Build with Java 25 and `mvn -B clean package`. Deploy `dist/OZStargate/` to `Plugins/OZStargate/`, preserving `settings.<world>.json` and `<world>.db`.
+Requires OZ Tools 0.31.0 and PluginAPI 0.9.4. Build with Java 25 and `mvn -B clean package`. Deploy `dist/OZStargate/` to `Plugins/OZStargate/`, preserving `settings.<world>.json` and `<world>.db`.
 
 ### Sound themes
 
@@ -69,9 +132,16 @@ administrator supplied content; verify rights before distribution.
 
 ## Installation and compatibility
 
-Requires OZ Tools 0.31.0 and the Rising World Unity API 0.9.3.2 baseline. Extract the release ZIP into Plugins, preserving world settings and SQLite databases during updates. Configure OZ Stargate Network 0.5.1 and a reachable advertised game-server address for alias synchronization, network addresses and server-scoped network-code migration. Upgrade the relay before the plugin. Network codes group servers but do not authenticate them. Administrators can use an unpredictable `networkCode.override` to isolate a network. Back up both player and plugin databases before rollback; never restore only one side of an in-flight transfer.
+Requires OZ Tools 0.31.0 and the Rising World Unity API 0.9.4 baseline. Extract the release ZIP into Plugins, preserving world settings and SQLite databases during updates. Configure OZ Stargate Network 0.6.0 and a reachable advertised game-server address for alias synchronization, network addresses and server-scoped network-code migration. Upgrade the relay before the plugin. Network codes group servers but do not authenticate them. Administrators can use an unpredictable `networkCode.override` to isolate a network. Back up both player and plugin databases before rollback; never restore only one side of an in-flight transfer.
 
 The DHD shows gate aliases by default. Players may choose local or network addresses in personal plugin settings; a known local address is the fallback. The DHD network-gate filter is enabled by default and remembers each player's choice in their plugin settings. Admins can set an alias with the DHD pencil button and mark a gate as a start gate with the confirmed I/O switch. Start-gate flags remain in the world's plugin database and are not sent to the relay.
+
+The DHD star lets an administrator designate one server Entry Gate. Without a
+valid selection, the gate in sector 0.0 is selected when available. Deleting the
+chosen gate restores that fallback. Players who have allowed network travel
+see current network Entry Gates alongside their discovered addresses. A former
+Entry Gate remains listed if it was discovered. The star reflects the current
+designation. Entry Gate selection is independent of the start-gate switch.
 
 Admin PluginSettings control Discovery cooldown in minutes (default 5), an admin cooldown exemption (off), and random first arrival (on). When random arrival is off, new ordinary visitors use marked start gates; the sector 0,0 gate is the fallback. Incoming cross-server travelers still arrive at their transfer destination. OZ Events can record external travel, internal travel, discoveries and network status. Status messages omit the network code. Reopen the settings after changing values to refresh displayed options.
 

@@ -3,7 +3,7 @@
 
 ## Responsibility
 
-Own local sector gate placement, discovery, addressing and dialing.
+Own local sector gate placement, discovery, addressing and dialing. The entry gate is a single persisted explicit selection with an origin-sector fallback. Relay entry visibility is transient and independent of player discovery.
 
 ## Source and tests
 

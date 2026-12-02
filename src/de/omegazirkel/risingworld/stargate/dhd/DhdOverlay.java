@@ -43,6 +43,7 @@ final class DhdOverlay extends BasePluginOverlay {
     private final AdvancedButton discover;
     private final AdvancedButton editAlias;
     private final AdvancedButton startGate;
+    private final AdvancedButton entryGate;
     private final AdvancedButton share;
     private final AdvancedButton shareAll;
     private final AdvancedButton personalName;
@@ -55,6 +56,9 @@ final class DhdOverlay extends BasePluginOverlay {
         status.style.width.set(53, Unit.Percent);
         selection = label(16, 42, 14);
         selection.style.width.set(50, Unit.Percent);
+        entryGate = button("★", 54, 12, 4, () -> service.selectEntryGate(session), true);
+        entryGate.style.height.set(26, Unit.Pixel);
+        entryGate.setVisible(session.player.isAdmin());
         startGate = AdvancedButtonFactory.custom(
                 new AdvancedButtonState(AdvancedBaseButton.State.DEFAULT, REMOTE_BORDER, 0x684022FF,
                         0xF4F0E6FF, REMOTE_BORDER, 0x824F29FF, "O", event -> service.toggleStartGate(session)),
@@ -221,6 +225,7 @@ final class DhdOverlay extends BasePluginOverlay {
                         ? alias : network.displayAddress(address, mode.equals(StargatePlayerPluginSettings.ADDRESS_OWN)
                                 ? StargatePlayerPluginSettings.ADDRESS_NETWORK : mode);
                 label = label.substring(0, Math.min(24, label.length()));
+                if (service.isEntryAddress(address)) label = "★ " + label;
                 rows[i].setText(address.equals(session.selected) ? "▸ " + label : label);
             }
         }
@@ -251,6 +256,7 @@ final class DhdOverlay extends BasePluginOverlay {
                 : AdvancedBaseButton.State.DISABLED);
         available(personalName, !session.loading && session.selected != null && !session.sharedOnly.contains(session.selected));
         available(editAlias, session.player.isAdmin() && !session.loading);
+        available(entryGate, session.player.isAdmin() && !session.loading && !session.entryGate);
         startGate.setState(!session.player.isAdmin() || session.loading ? AdvancedBaseButton.State.DISABLED
                 : session.startGate ? AdvancedBaseButton.State.EXTRA_1 : AdvancedBaseButton.State.DEFAULT);
     }

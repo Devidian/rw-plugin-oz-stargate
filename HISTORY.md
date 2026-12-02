@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.11.0] - 2026-12-02 | Protected travel and Compatibility V2
+
+- Support native transfers to password-protected destinations in trusted Stargate networks.
+- Add an Entry Gate per server with a starred address book entry and a sector 0.0 default.
+- Offer opt-in Compatibility V2 with administrator diagnostics and transfer custody checks during network changes.
+
 ## [0.10.1] - 2026-12-01 | Rising World 0.9.4
 
 - Build for Rising World Plugin API 0.9.4.

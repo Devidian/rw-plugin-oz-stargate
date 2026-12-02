@@ -268,8 +268,10 @@ public final class StargatePluginRuntime {
         String priorUrl = settings.relayUrl;
         String priorHost = settings.relayAdvertisedHost;
         String priorOverride = settings.networkCodeOverride;
+        String priorPassword = settings.serverPassword;
         String audioThemeBefore = settings.audioTheme;
         boolean priorNetworkEnabled = settings.networkEnabled;
+        boolean priorAutomaticV2 = settings.automaticNetworkV2;
         boolean priorForbiddenMode = settings.forbidChangeGameMode;
         settings.initSettings(settingsPath.toString());
         if (!Objects.equals(audioThemeBefore, settings.audioTheme)) audio.reload();
@@ -277,8 +279,11 @@ public final class StargatePluginRuntime {
                 || !Objects.equals(priorHost, settings.relayAdvertisedHost)
                 || !Objects.equals(priorOverride, settings.networkCodeOverride)
                 || priorNetworkEnabled != settings.networkEnabled
+                || priorAutomaticV2 != settings.automaticNetworkV2
                 || priorForbiddenMode != settings.forbidChangeGameMode) {
             network.reload();
+        } else if (!Objects.equals(priorPassword, settings.serverPassword)) {
+            network.syncServerPassword();
         }
     }
 

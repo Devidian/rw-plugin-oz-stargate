@@ -31,6 +31,9 @@ import net.risingworld.api.objects.Player;
 
 /** Server-thread-only transfer workflow. SQLite state is written before any inventory mutation. */
 public final class TransferService {
+    private record Endpoint(String address, String password, String requestId) {
+        @Override public String toString() { return "Stargate transfer endpoint"; }
+    }
     private final OZStargate plugin;
     private final TransferStore store;
     private final InventorySnapshotStore manualEscrow;
@@ -38,6 +41,8 @@ public final class TransferService {
     private final GateNetworkClient network;
     private final I18n i18n;
     private final Gson gson = new Gson();
+    private final Map<String, String> endpointRequests = new HashMap<>();
+    private final Map<String, Endpoint> endpoints = new HashMap<>();
     private java.util.function.Consumer<Player> arrivalObserver = player -> { };
     private java.util.function.BiConsumer<Player, String> arrivalPreparation = (player, gateId) -> { };
     private java.util.function.BiConsumer<Player, String> arrivalSoundObserver = (player, gateId) -> { };
@@ -66,6 +71,15 @@ public final class TransferService {
         try {
             for (Transfer transfer : store.active()) network.transfer("transferStatus", transfer.id(), Map.of("transferId", transfer.id()));
         } catch (SQLException ex) { log("Cannot resume transfer journal", ex); }
+    }
+
+    public boolean hasUnresolvedCustody() {
+        try {
+            return store.hasUnresolvedCustody();
+        } catch (SQLException ex) {
+            log("Cannot verify transfer custody for network registration", ex);
+            return true;
+        }
     }
 
     public boolean hasActive(String uid) {
@@ -129,7 +143,8 @@ public final class TransferService {
         String uid = payload.get("uid").getAsString();
         String gateId = payload.get("targetGateId").getAsString();
         try {
-            if (accessibleArrival(gateId) == null || payload.get("expiresAt").getAsLong() <= System.currentTimeMillis()) {
+            if (!network.acceptsNativeTransfer() || accessibleArrival(gateId) == null
+                    || payload.get("expiresAt").getAsLong() <= System.currentTimeMillis()) {
                 network.transfer("transferInterrupted", id, Map.of("transferId", id)); return;
             }
             Transfer existing = store.byId(id);
@@ -174,20 +189,93 @@ public final class TransferService {
         String id = payload.get("transferId").getAsString();
         try {
             Transfer transfer = store.byId(id);
-            if (transfer == null || !transfer.direction().equals("OUT") || !transfer.state().equals("PREPARED")) return;
-            if (!payload.has("host") || !payload.has("port")) return;
-            Player player = Server.getPlayerByUID(transfer.uid());
-            if (player == null || !player.isConnected()) { abort(id); return; }
-            if (!matches(player, data(transfer))) { abort(id); tell(player, "warp_changed"); return; }
-            if (!store.transition(id, "PREPARED", "CLEARING")) return;
-            player.setInvisible(true);
-            clear(player);
-            Server.savePlayers();
-            if (!empty(player) || !store.transition(id, "CLEARING", "CLEARED")) {
-                throw new IllegalStateException("Cannot clear outgoing inventory");
+            if (transfer == null || !transfer.direction().equals("OUT")
+                    || !(transfer.state().equals("PREPARED") || transfer.state().equals("CLEARED"))) return;
+            if (network.transferEndpointSupported()) {
+                requestEndpoint(id);
+            } else if (parseEndpoint(payload, null, null) != null) {
+                releaseInventory(transfer);
             }
-            network.transfer("transferReleased", id, Map.of("transferId", id));
         } catch (SQLException | RuntimeException ex) { log("Cannot start accepted transfer", ex); }
+    }
+
+    private void requestEndpoint(String id) {
+        if (endpointRequests.containsValue(id) || endpoints.containsKey(id)) return;
+        String requestId = UUID.randomUUID().toString();
+        if (!network.transfer("getTransferEndpoint", requestId, Map.of("transferId", id))) {
+            abort(id);
+            return;
+        }
+        endpointRequests.put(requestId, id);
+        plugin.executeDelayed(10f, () -> {
+            if (endpointRequests.remove(requestId, id)) abort(id);
+        });
+    }
+
+    public void endpoint(String requestId, JsonObject payload) {
+        JsonElement password = payload.remove("password");
+        String id = endpointRequests.remove(requestId);
+        if (id == null) return;
+        try {
+            Endpoint endpoint = id.equals(payload.get("transferId").getAsString())
+                    && (password == null || network.acceptsTransferCredentials())
+                    ? parseEndpoint(payload, password, requestId) : null;
+            Transfer transfer = store.byId(id);
+            if (transfer == null || !transfer.direction().equals("OUT")
+                    || !(transfer.state().equals("PREPARED") || transfer.state().equals("CLEARED"))) return;
+            if (endpoint == null) { abort(id); return; }
+            String state = payload.get("state").getAsString();
+            if ("RELEASED".equals(state)) {
+                if (!transfer.state().equals("CLEARED") || password != null) { abort(id); return; }
+                prompt(transfer, endpoint);
+                return;
+            }
+            if (!"ACCEPTED".equals(state)) { abort(id); return; }
+            endpoints.put(id, endpoint);
+            plugin.executeDelayed(10f, () -> {
+                Endpoint current = endpoints.get(id);
+                if (current != null && requestId.equals(current.requestId())) abort(id);
+            });
+            releaseInventory(transfer);
+        } catch (SQLException | RuntimeException ex) {
+            OZStargate.logger().error("Cannot use Stargate transfer endpoint");
+            abort(id);
+        }
+    }
+
+    private static Endpoint parseEndpoint(JsonObject payload, JsonElement password, String requestId) {
+        if (!payload.has("host") || !payload.get("host").isJsonPrimitive()
+                || !payload.has("port") || !payload.get("port").isJsonPrimitive()) return null;
+        String host = payload.get("host").getAsString();
+        int port = payload.get("port").getAsInt();
+        if (!host.matches("[A-Za-z0-9._-]{1,255}") || port < 1 || port > 65535) return null;
+        if (password != null && (!password.isJsonPrimitive() || !password.getAsJsonPrimitive().isString()
+                || password.getAsString().isEmpty())) return null;
+        return new Endpoint(host + ":" + port, password == null ? null : password.getAsString(), requestId);
+    }
+
+    public void clearEndpoints() {
+        endpointRequests.clear();
+        endpoints.clear();
+    }
+
+    private void releaseInventory(Transfer transfer) throws SQLException {
+        String id = transfer.id();
+        Player player = Server.getPlayerByUID(transfer.uid());
+        if (player == null || !player.isConnected()) { abort(id); return; }
+        if (transfer.state().equals("CLEARED")) {
+            if (!empty(player) || !network.transfer("transferReleased", id, Map.of("transferId", id))) abort(id);
+            return;
+        }
+        if (!matches(player, data(transfer))) { abort(id); tell(player, "warp_changed"); return; }
+        if (!store.transition(id, "PREPARED", "CLEARING")) { discardEndpoint(id); return; }
+        player.setInvisible(true);
+        clear(player);
+        Server.savePlayers();
+        if (!empty(player) || !store.transition(id, "CLEARING", "CLEARED")) {
+            throw new IllegalStateException("Cannot clear outgoing inventory");
+        }
+        if (!network.transfer("transferReleased", id, Map.of("transferId", id))) abort(id);
     }
 
     public void released(JsonObject payload) {
@@ -196,14 +284,28 @@ public final class TransferService {
         try {
             Transfer transfer = store.byId(id);
             if (transfer == null || !transfer.direction().equals("OUT") || !transfer.state().equals("CLEARED")) return;
-            if (!payload.has("host") || !payload.has("port")) return;
-            Player player = Server.getPlayerByUID(transfer.uid());
-            if (player == null || !player.isConnected()) { abort(id); return; }
-            if (!empty(player)) { abort(id); return; }
-            String address = payload.get("host").getAsString() + ":" + payload.get("port").getAsInt();
-            if (!store.transition(id, "CLEARED", "PROMPTED")) throw new IllegalStateException("Cannot prompt transfer");
-            tell(player, "warp_departing", "PH_GATE", transfer.peerGateId());
-            player.connectToOtherServer(address, null, success -> plugin.executeDelayed(0f, () -> {
+            if (network.transferEndpointSupported()) {
+                Endpoint endpoint = endpoints.remove(id);
+                if (endpoint == null) requestEndpoint(id);
+                else prompt(transfer, endpoint);
+            } else {
+                Endpoint endpoint = parseEndpoint(payload, null, null);
+                if (endpoint != null) prompt(transfer, endpoint);
+            }
+        } catch (SQLException | RuntimeException ex) {
+            OZStargate.logger().error("Cannot prompt released transfer");
+            abort(id);
+        }
+    }
+
+    private void prompt(Transfer transfer, Endpoint endpoint) throws SQLException {
+        String id = transfer.id();
+        Player player = Server.getPlayerByUID(transfer.uid());
+        if (player == null || !player.isConnected() || !empty(player)) { abort(id); return; }
+        if (!store.transition(id, "CLEARED", "PROMPTED")) return;
+        tell(player, "warp_departing", "PH_GATE", transfer.peerGateId());
+        try {
+            player.connectToOtherServer(endpoint.address(), endpoint.password(), success -> plugin.executeDelayed(0f, () -> {
                 try {
                     if (Boolean.TRUE.equals(success)) {
                         if (store.transition(id, "PROMPTED", "DEPARTING") && discordEvents != null)
@@ -215,12 +317,16 @@ public final class TransferService {
                     }
                 } catch (SQLException ex) { log("Cannot record connect outcome", ex); }
             }));
-        } catch (SQLException | RuntimeException ex) { log("Cannot prompt released transfer", ex); }
+        } catch (RuntimeException | LinkageError ex) {
+            OZStargate.logger().error("Native Stargate redirection could not be initiated");
+            if (store.transition(id, "PROMPTED", "ABORTING")) abort(id);
+        }
     }
 
     public void failed(JsonObject payload) {
         if (!payload.get("state").getAsString().equals("ABORTED")) return;
         String id = payload.get("transferId").getAsString();
+        discardEndpoint(id);
         try {
             Transfer transfer = store.byId(id);
             if (transfer == null || !transfer.direction().equals("OUT") || terminal(transfer.state())) return;
@@ -242,6 +348,7 @@ public final class TransferService {
     public void done(JsonObject payload) {
         if (!payload.get("state").getAsString().equals("DONE")) return;
         String id = payload.get("transferId").getAsString();
+        discardEndpoint(id);
         try {
             Transfer transfer = store.byId(id);
             if (transfer == null) return;
@@ -274,7 +381,9 @@ public final class TransferService {
                 if (state.equals("DONE")) store.transition(local.id(), "APPLIED", "DONE");
                 else if (state.equals("CLAIMED")) claimed(payload);
                 else if (state.equals("RELEASED")) claim(Server.getPlayerByUID(local.uid()), local.id());
-                else if (state.equals("PENDING")) network.transfer("transferAccepted", local.id(), Map.of("transferId", local.id()));
+                else if (state.equals("PENDING")) network.transfer(
+                        network.acceptsNativeTransfer() ? "transferAccepted" : "transferInterrupted",
+                        local.id(), Map.of("transferId", local.id()));
                 else if (state.equals("ABORTED")) cancelled(payload);
                 return;
             }
@@ -282,14 +391,7 @@ public final class TransferService {
         if (state.equals("DONE")) done(payload);
         else if (state.equals("ABORTED")) { failed(payload); cancelled(payload); }
         else if (state.equals("RELEASED")) released(payload);
-        else if (state.equals("ACCEPTED")) {
-            try {
-                Transfer transfer = store.byId(payload.get("transferId").getAsString());
-                if (transfer != null && transfer.direction().equals("OUT") && transfer.state().equals("CLEARED")) {
-                    network.transfer("transferReleased", transfer.id(), Map.of("transferId", transfer.id()));
-                } else if (payload.has("host")) accepted(payload);
-            } catch (SQLException ex) { log("Cannot resume accepted transfer", ex); }
-        }
+        else if (state.equals("ACCEPTED")) accepted(payload);
     }
 
     public void claimed(JsonObject payload) {
@@ -404,6 +506,12 @@ public final class TransferService {
     }
 
     public void error(String id, String reason) {
+        String endpointTransfer = endpointRequests.remove(id);
+        if (endpointTransfer != null) {
+            abort(endpointTransfer);
+            return;
+        }
+        boolean resolvingRelease = endpoints.remove(id) != null;
         try {
             Transfer transfer = store.byId(id);
             if (transfer != null && transfer.direction().equals("OUT") && transfer.state().equals("PREPARED")) {
@@ -413,6 +521,8 @@ public final class TransferService {
                 if (player != null && player.isConnected()) restoreVisibility(player, data(transfer));
                 tell(player, "warp_failed", "PH_REASON", reason);
             }
+            if (resolvingRelease && transfer != null && transfer.direction().equals("OUT")
+                    && transfer.state().equals("CLEARED")) abort(id);
         } catch (SQLException ex) { log("Cannot handle transfer error", ex); }
     }
 
@@ -430,7 +540,15 @@ public final class TransferService {
         return gate != null && SectorAddress.fromWorld(gate.position()).isAccessible() ? gate : null;
     }
 
-    private void abort(String id) { network.transfer("transferAbort", id, Map.of("transferId", id)); }
+    private void abort(String id) {
+        discardEndpoint(id);
+        network.transfer("transferAbort", id, Map.of("transferId", id));
+    }
+
+    private void discardEndpoint(String id) {
+        endpointRequests.values().remove(id);
+        endpoints.remove(id);
+    }
 
     private void restoreOutgoing(Player player, Transfer transfer) throws SQLException {
         if (travelScreen != null) travelScreen.remove(player);

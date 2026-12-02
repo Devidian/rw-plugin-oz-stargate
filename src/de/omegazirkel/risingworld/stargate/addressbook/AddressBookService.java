@@ -45,6 +45,7 @@ public final class AddressBookService implements AutoCloseable {
     private Runnable changed = () -> { };
     private Predicate<String> discoveryAllowed = uid -> true;
     private boolean closed;
+    private final Map<String, String> entryAddresses = new HashMap<>();
 
     public AddressBookService(OZStargate plugin, PluginSettings settings, I18n i18n,
             AddressBookStore store, DhdStore objects, DhdModelStore models, LocalGateStore gates,
@@ -72,7 +73,8 @@ public final class AddressBookService implements AutoCloseable {
             List<String> local = store.knownLocal(player.getUID());
             if (!settings.networkEnabled || !de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
                     de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE)) return local;
-            return java.util.stream.Stream.concat(local.stream(), store.known(code, player.getUID()).stream())
+            return java.util.stream.Stream.concat(java.util.stream.Stream.concat(local.stream(),
+                    store.known(code, player.getUID()).stream()), entryAddresses.keySet().stream())
                     .distinct().sorted().toList();
         }
         catch (SQLException ex) { error(ex); return List.of(); }
@@ -88,6 +90,21 @@ public final class AddressBookService implements AutoCloseable {
             }
             return addresses.stream().distinct().sorted().toList();
         } catch (SQLException ex) { error(ex); return List.of(); }
+    }
+
+    /** Relay entries are transient visibility and never become player discoveries. */
+    public void setEntryGates(Map<String, String> entries) {
+        entryAddresses.clear();
+        entryAddresses.putAll(entries);
+        changed.run();
+    }
+
+    public boolean isEntryAddress(String address) {
+        if (entryAddresses.containsKey(address) || entryAddresses.containsValue(address)) return true;
+        try {
+            String id = gates.gateByAddress(address);
+            return id != null && id.equals(gates.entryGate());
+        } catch (SQLException ex) { error(ex); return false; }
     }
 
     public void setGateDetails(String gateId, String address, String localAddress, String alias) {

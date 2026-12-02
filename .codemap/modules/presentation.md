@@ -5,6 +5,8 @@
 
 Drive DHD interaction, horizon passage, visuals and audio.
 
+The DHD marks server entry gates with a star and lets administrators designate the local entry gate.
+
 ## Source and tests
 
 - [`DhdService`](../../src/de/omegazirkel/risingworld/stargate/dhd/DhdService.java) — DHD interaction.

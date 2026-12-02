@@ -29,6 +29,8 @@ public final class LocalGateStore {
             statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_alias_delete AFTER DELETE ON stargates BEGIN DELETE FROM stargate_aliases WHERE gate_id=OLD.gate_id; END");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS stargate_addresses (gate_id TEXT PRIMARY KEY, local_address TEXT NOT NULL UNIQUE, global_address TEXT UNIQUE)");
             statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_address_delete AFTER DELETE ON stargates BEGIN DELETE FROM stargate_addresses WHERE gate_id=OLD.gate_id; END");
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS stargate_entry_gate (singleton INTEGER PRIMARY KEY CHECK(singleton=1), gate_id TEXT NOT NULL)");
+            statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_entry_gate_delete AFTER DELETE ON stargates BEGIN DELETE FROM stargate_entry_gate WHERE gate_id=OLD.gate_id; END");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS stargate_start_gates (gate_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))");
             statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_start_gate_delete AFTER DELETE ON stargates BEGIN DELETE FROM stargate_start_gates WHERE gate_id=OLD.gate_id; END");
         }
@@ -126,6 +128,27 @@ public final class LocalGateStore {
             while (rows.next()) result.put(rows.getString(1), rows.getString(2));
         }
         return result;
+    }
+
+    /** Explicit designation takes precedence over the origin-sector default. */
+    public synchronized String entryGate() throws SQLException {
+        try (Statement statement = database.createStatement(); ResultSet rows = statement.executeQuery(
+                "SELECT gate_id FROM stargate_entry_gate WHERE singleton=1 AND gate_id IN (SELECT gate_id FROM stargates)")) {
+            if (rows.next()) return rows.getString(1);
+        }
+        try (Statement statement = database.createStatement(); ResultSet rows = statement.executeQuery(
+                "SELECT gate_id FROM stargate_local_sectors WHERE sector_x=0 AND sector_z=0")) {
+            return rows.next() ? rows.getString(1) : null;
+        }
+    }
+
+    public synchronized void setEntryGate(String id) throws SQLException {
+        if (!exists(id)) throw new SQLException("Gate does not exist: " + id);
+        try (PreparedStatement statement = database.prepareStatement(
+                "INSERT INTO stargate_entry_gate(singleton,gate_id) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET gate_id=excluded.gate_id")) {
+            statement.setString(1, id);
+            statement.executeUpdate();
+        }
     }
 
     /** Existing gates in the origin sector are start gates until explicitly changed. */

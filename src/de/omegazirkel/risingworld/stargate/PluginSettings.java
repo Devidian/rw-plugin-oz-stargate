@@ -34,7 +34,9 @@ public class PluginSettings {
 	public boolean enableWelcomeMessage = false;
 	public String relayUrl = "wss://sgn.omega-zirkel.de/ws";
 	public String relayAdvertisedHost = "";
+	public String serverPassword = "";
 	public String networkCodeOverride = "";
+	public boolean automaticNetworkV2 = false;
 	public String networkCodeTrusted = "";
 	public boolean networkEnabled = false;
 	public boolean forbidChangeGameMode = true;
@@ -94,7 +96,10 @@ public class PluginSettings {
 
 			relayUrl = settings.getOrDefault("relay.url", defaults.getOrDefault("relay.url", relayUrl));
 			relayAdvertisedHost = settings.getOrDefault("relay.advertisedHost", "").trim();
+			serverPassword = settings.getOrDefault("travel.serverPassword", "");
 			networkCodeOverride = settings.getOrDefault("networkCode.override", "").trim();
+			automaticNetworkV2 = Boolean.parseBoolean(settings.getOrDefault("networkCode.automaticV2",
+					defaults.getOrDefault("networkCode.automaticV2", "false")));
 			networkCodeTrusted = settings.getOrDefault("networkCode.trusted", "").trim();
 			networkEnabled = Boolean.parseBoolean(settings.getOrDefault("network.enabled",
 					defaults.getOrDefault("network.enabled", "false")));
@@ -118,6 +123,8 @@ public class PluginSettings {
 			currentSettings = settings;
 			defaultSettings = defaults;
 
+		} catch (com.google.gson.JsonParseException ex) {
+			throw new IllegalStateException("Invalid Stargate settings JSON");
 		} catch (IOException ex) {
 			logger().error("IOException on initSettings: " + ex.getMessage());
 			ex.printStackTrace();
@@ -145,6 +152,8 @@ public class PluginSettings {
 						i18n.get("tc.stargate.network.settings.host_desc"), AdminSettingsType.STRING),
 				entry("networkCode.override", i18n.get("tc.stargate.network.settings.override"),
 						i18n.get("tc.stargate.network.settings.override_desc"), AdminSettingsType.STRING),
+				entry("networkCode.automaticV2", i18n.get("tc.stargate.network.settings.automatic_v2"),
+						i18n.get("tc.stargate.network.settings.automatic_v2_desc"), AdminSettingsType.BOOLEAN),
 				AdminSettingsEntry.group("forbiddenActions", i18n.get("tc.stargate.trust.settings.title"),
 						i18n.get("tc.stargate.trust.settings.desc")),
 				entry("forbiddenActions.ChangeGameMode", i18n.get("tc.stargate.trust.settings.change_mode"),

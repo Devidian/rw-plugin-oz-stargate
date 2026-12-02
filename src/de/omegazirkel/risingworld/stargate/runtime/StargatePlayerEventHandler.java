@@ -86,6 +86,11 @@ public final class StargatePlayerEventHandler {
         }
         String[] args = commandParts[1].trim().split("\\s+");
         String subcommand = args[0].toLowerCase(java.util.Locale.ROOT);
+        if (subcommand.equals("compatibility")) {
+            if (player.isAdmin()) network.showCompatibility(player);
+            else StargateChat.debug(player, i18n.get("tc.stargate.inventory.admin_only", player));
+            return;
+        }
         if (subcommand.equals("testvideo")) {
             if (!player.isAdmin()) {
                 StargateChat.debug(player, i18n.get("tc.stargate.inventory.admin_only", player));

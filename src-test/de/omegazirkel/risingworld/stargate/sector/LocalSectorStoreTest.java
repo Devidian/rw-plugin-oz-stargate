@@ -48,6 +48,26 @@ public class LocalSectorStoreTest {
         }
     }
 
+    @Test public void entryDesignationDefaultsAndFallsBackAfterDeletion() throws Exception {
+        try (Connection database = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            LocalGateStore gates = new LocalGateStore(database); gates.initialize();
+            LocalSectorStore sectors = new LocalSectorStore(database); sectors.initialize();
+            assertNull(gates.entryGate());
+            sectors.saveGate(gates, "origin", new Vector3f(1, 2, 3), ROTATION, new SectorAddress(0, 0));
+            sectors.saveGate(gates, "other", new Vector3f(4, 2, 5), ROTATION, new SectorAddress(1, 0));
+            assertEquals("origin", gates.entryGate());
+            gates.setEntryGate("other");
+            assertEquals("other", new LocalGateStore(database).entryGate());
+            gates.setEntryGate("origin");
+            assertEquals("origin", gates.entryGate());
+            gates.setEntryGate("other");
+            gates.delete("other");
+            assertEquals("origin", gates.entryGate());
+            gates.delete("origin");
+            assertNull(gates.entryGate());
+        }
+    }
+
     @Test public void legacyConflictRollsBackEntireMigration() throws Exception {
         try (Connection database = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             LocalGateStore gates = new LocalGateStore(database);
