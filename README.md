@@ -336,9 +336,46 @@ Per-event switches in this plugin's admin settings are enabled by default. Disab
 
 Players choose **Video**, **Still image**, or **Off** in their Stargate settings.
 Existing enabled players default to Video and existing disabled players keep Off.
-Video plays the client-accessible URL from `travel.videoUrl` and uses the bundled
-still image if the URL is empty or playback fails. The departure selection also
+Video defaults to `assets/media/wormhole-v1.mp4`, included in the release ZIP.
+The dedicated server serves the clip at `/plugins/oz---stargate/media/wormhole-v1.mp4`
+when `Server_WebserverEnabled=true` and `Server_WebserverExposePlugins=true` in
+`server.properties` and `travel.bundledVideoEnabled=true` in Stargate. These
+settings make this single clip public. The clip can be served with the OZ Tools
+setting `web.allowRoutes=false`.
+
+Edit these options in **Plugin Settings → OZ Stargate → Travel video** as a
+server admin, or in Stargate's `settings.<world>.json`.
+
+| Setting | Behavior |
+| --- | --- |
+| `travel.videoUrl` | An absolute HTTP(S) video URL overrides the bundled clip, even with the native webserver or bundled clip disabled. Leave empty to use the bundled clip. |
+| `travel.bundledVideoEnabled` | Defaults to `true`. Set to `false` to disable both the bundled default and its HTTP route. Clear the override as well to use only the still image in Video mode. |
+| `travel.videoPublicBaseUrl` | Optional public HTTP(S) base, for example `https://game.example.org/rw`. Stargate appends the full plugin path. Use this when NAT, Docker port mappings or a reverse proxy expose the webserver at a different address, port or path. |
+
+With no public base configured, Rising World resolves the plugin path using the
+client's existing game-server connection. For direct access, publish or forward
+the native webserver TCP query port (normally the game port minus one, e.g.
+4254 for game port 4255). With the example proxy base, forward
+`/rw/plugins/oz---stargate/media/wormhole-v1.mp4` to
+`/plugins/oz---stargate/media/wormhole-v1.mp4` on that native port. Preserve
+`GET`, `HEAD` and the `Range` request header. Verify the resulting URL from the
+player network.
+
+The bundled still image is used when the clip is unavailable, the configured
+URL is invalid, or the client reports a loading or decoding error. Travel
+keeps its existing ten-second deadline. In Video mode, local travel opens the
+video display first and teleports shortly afterward so the client can load
+the destination under the clip. The still image appears when selected or when
+video is unavailable. The departure selection also
 applies on the destination server when it supports all three choices.
+
+The clip was verified as 1280 × 720 H.264/YUV420p with AAC audio and Faststart.
+On an isolated Rising World 0.9.4 Dedicated Server (build 202612011), a host-side
+GET returned `200` with `video/mp4` and bytes identical to the release asset.
+`Range: bytes=0-1023` returned `206` with the correct 1024-byte slice. The
+Windows 11 Development client played the clip with audio during a local
+travel test. An HTTP 404 playback test showed the fallback still image.
+Server-side byte ranges were verified with a separate HTTP client.
 
 Administrators can run `/sg testvideo [url]` to test the game's video player
 without traveling. Omit the URL to try the reference WebM clip, or pass a direct

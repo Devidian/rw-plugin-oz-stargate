@@ -13,6 +13,7 @@ The DHD marks server entry gates with a star and lets administrators designate t
 - [`HorizonService`](../../src/de/omegazirkel/risingworld/stargate/horizon/HorizonService.java) — player horizon passage.
 - [`NpcHorizonService`](../../src/de/omegazirkel/risingworld/stargate/horizon/NpcHorizonService.java) — temporary horizon areas and local NPC passage. Land Claim identifies detection-only areas by their hidden name `oz.stargate.horizon` and minimum priority.
 - [`TravelScreenService`](../../src/de/omegazirkel/risingworld/stargate/ui/TravelScreenService.java) — player-selected video, still image or no HUD, with an image fallback and server-side travel deadline.
+- [`TravelVideoRoute`](../../src/de/omegazirkel/risingworld/stargate/web/TravelVideoRoute.java) — native dedicated-server delivery of the fixed bundled clip under the native plugin exposure and Stargate clip settings, with administrator URL selection.
 - [`VideoProbe`](../../src/de/omegazirkel/risingworld/stargate/runtime/VideoProbe.java) — administrator HUD video diagnostics without a gate transit.
 - [`GateVisualService`](../../src/de/omegazirkel/risingworld/stargate/visual/GateVisualService.java) — gate presentation, including destination model registration before a network arrival.
 - [`GateAudioService`](../../src/de/omegazirkel/risingworld/stargate/audio/GateAudioService.java) — gate audio.

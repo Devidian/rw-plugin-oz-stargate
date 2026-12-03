@@ -42,6 +42,8 @@ public class PluginSettings {
 	public boolean forbidChangeGameMode = true;
 	public String audioTheme = "silent";
 	public String travelVideoUrl = "";
+	public volatile boolean travelBundledVideoEnabled = true;
+	public String travelVideoPublicBaseUrl = "";
 	public int audioVolume = 70;
 	public int discoverySuccessPercent = 75;
 	public int discoveryRadiusSectors = 10;
@@ -106,6 +108,10 @@ public class PluginSettings {
 			forbidChangeGameMode = Boolean.parseBoolean(settings.getOrDefault("forbiddenActions.ChangeGameMode",
 					defaults.getOrDefault("forbiddenActions.ChangeGameMode", "true")));
 			travelVideoUrl = settings.getOrDefault("travel.videoUrl", defaults.getOrDefault("travel.videoUrl", "")).trim();
+			travelBundledVideoEnabled = Boolean.parseBoolean(settings.getOrDefault("travel.bundledVideoEnabled",
+					defaults.getOrDefault("travel.bundledVideoEnabled", "true")));
+			travelVideoPublicBaseUrl = settings.getOrDefault("travel.videoPublicBaseUrl",
+					defaults.getOrDefault("travel.videoPublicBaseUrl", "")).trim();
 			String selectedTheme = settings.getOrDefault("audio.theme", defaults.getOrDefault("audio.theme", "silent"));
 			audioTheme = availableAudioThemes().contains(selectedTheme) ? selectedTheme : "silent";
 			try { audioVolume = Math.max(0, Math.min(100, Integer.parseInt(settings.getOrDefault("audio.volume",
@@ -158,6 +164,14 @@ public class PluginSettings {
 						i18n.get("tc.stargate.trust.settings.desc")),
 				entry("forbiddenActions.ChangeGameMode", i18n.get("tc.stargate.trust.settings.change_mode"),
 						i18n.get("tc.stargate.trust.settings.change_mode_desc"), AdminSettingsType.BOOLEAN)));
+		entries.add(AdminSettingsEntry.group("travel", i18n.get("tc.setting.travel.label"),
+				i18n.get("tc.setting.travel.desc")));
+		entries.add(entry("travel.videoUrl", i18n.get("tc.setting.travel.videourl.label"),
+				i18n.get("tc.setting.travel.videourl.desc"), AdminSettingsType.STRING));
+		entries.add(entry("travel.bundledVideoEnabled", i18n.get("tc.setting.travel.bundledvideoenabled.label"),
+				i18n.get("tc.setting.travel.bundledvideoenabled.desc"), AdminSettingsType.BOOLEAN));
+		entries.add(entry("travel.videoPublicBaseUrl", i18n.get("tc.setting.travel.videopublicbaseurl.label"),
+				i18n.get("tc.setting.travel.videopublicbaseurl.desc"), AdminSettingsType.STRING));
 		entries.add(AdminSettingsEntry.group("audio", i18n.get("tc.stargate.audio.settings.title"),
 				i18n.get("tc.stargate.audio.settings.desc")));
 		entries.add(new AdminSettingsEntry("audio.theme", i18n.get("tc.stargate.audio.settings.theme"),

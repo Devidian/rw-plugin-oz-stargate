@@ -37,6 +37,22 @@
       }
     },
     "setting": {
+      "travel": {
+        "label": "Travel video",
+        "desc": "Choose the video used by this server for Stargate travel.",
+        "videourl": {
+          "label": "Override video URL",
+          "desc": "Enter a direct HTTP(S) video URL or save an empty field to use the bundled video."
+        },
+        "bundledvideoenabled": {
+          "label": "Bundled wormhole video",
+          "desc": "Use the bundled video when the override is empty and the native plugin webserver permits access."
+        },
+        "videopublicbaseurl": {
+          "label": "Public webserver base URL",
+          "desc": "Optional HTTP(S) base for NAT or a reverse proxy. Leave empty to use the connected game server's address."
+        }
+      },
       "eventlogs": {
         "label": "Event logs",
         "desc": "Choose which events this plugin reports.",

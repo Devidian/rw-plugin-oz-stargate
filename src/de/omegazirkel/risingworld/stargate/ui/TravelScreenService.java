@@ -1,18 +1,19 @@
 package de.omegazirkel.risingworld.stargate.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.function.Supplier;
 
 import de.omegazirkel.risingworld.OZStargate;
 import de.omegazirkel.risingworld.tools.ui.OZUIElement;
 import net.risingworld.api.assets.TextureAsset;
 import net.risingworld.api.assets.VideoAsset;
+import net.risingworld.api.ui.UIElement;
 import net.risingworld.api.ui.UIVideo;
 import net.risingworld.api.events.player.ui.PlayerUIVideoEvent;
-import de.omegazirkel.risingworld.stargate.PluginSettings;
 import net.risingworld.api.objects.Player;
 import net.risingworld.api.ui.UITarget;
 import net.risingworld.api.ui.style.Pivot;
@@ -23,6 +24,7 @@ public final class TravelScreenService {
     public static final long DURATION_MS = 10_000L;
     private final OZStargate plugin;
     private final TextureAsset image;
+    private final Supplier<String> videoUrl;
     private static final class Display {
         final long startedAt;
         final TravelScreenMode mode;
@@ -39,8 +41,9 @@ public final class TravelScreenService {
     private record Pending(Player player, Runnable completion) { }
     private final Map<String, Pending> arrivals = new HashMap<>();
 
-    public TravelScreenService(OZStargate plugin) {
+    public TravelScreenService(OZStargate plugin, Supplier<String> videoUrl) {
         this.plugin = plugin;
+        this.videoUrl = videoUrl;
         Path path = Path.of(plugin.getPath(), "assets", "ui", "travel-tunnel.png");
         if (!Files.isRegularFile(path)) throw new IllegalStateException("Missing travel image: " + path);
         image = TextureAsset.loadFromFile(path.toString());
@@ -56,27 +59,19 @@ public final class TravelScreenService {
         long remaining = remainingMs(startedAt, System.currentTimeMillis());
         if (!mode.visible() || remaining == 0 || image == null) return;
         OZUIElement screen = new OZUIElement();
-        screen.setPivot(Pivot.UpperLeft);
-        screen.setPosition(0, 0, true);
-        screen.setSize(100, 100, true);
-        screen.setClickable(false);
-        screen.setPickable(false);
-        screen.style.backgroundImage.set(image);
-        screen.style.backgroundImageScaleMode.set(ScaleMode.StretchToFill);
+        configureFullscreen(screen);
+        screen.setBackgroundColor(0f, 0f, 0f, 1f);
         Display display = new Display(startedAt, mode, screen);
+        String url = mode == TravelScreenMode.VIDEO ? videoUrl.get() : "";
+        if (url.isBlank()) showStillImage(display);
         active.put(uid, display);
         player.addUIElement(screen, UITarget.HUD);
-        String videoUrl = PluginSettings.getInstance().travelVideoUrl;
-        if (mode == TravelScreenMode.VIDEO && !videoUrl.isBlank()) {
+        if (!url.isBlank()) {
             try {
-                display.asset = VideoAsset.loadFromURL(videoUrl);
+                display.asset = VideoAsset.loadFromURL(url);
                 if (display.asset != null) {
                     display.video = new UIVideo(display.asset);
-                    display.video.setPivot(Pivot.UpperLeft);
-                    display.video.setPosition(0, 0, true);
-                    display.video.setSize(100, 100, true);
-                    display.video.setClickable(false);
-                    display.video.setPickable(false);
+                    configureFullscreen(display.video);
                     screen.addChild(display.video);
                     display.video.play((DURATION_MS - remaining) / 1000f);
                 }
@@ -84,9 +79,10 @@ public final class TravelScreenService {
                 clearVideo(display);
                 OZStargate.logger().warn(videoErrorMessage(ex.getMessage()));
             }
+            if (display.video == null) showStillImage(display);
         }
         plugin.executeDelayed(remaining / 1000f, () -> {
-            if (active.get(uid) == display) {
+            if (active.get(uid) == display && !arrivals.containsKey(uid)) {
                 remove(uid, player);
             }
         });
@@ -98,9 +94,24 @@ public final class TravelScreenService {
         if (event.getEventType() == PlayerUIVideoEvent.Type.Error) {
             OZStargate.logger().warn(videoErrorMessage(event.getErrorMessage()));
             clearVideo(display);
-        } else if (event.getEventType() == PlayerUIVideoEvent.Type.Ended) {
-            clearVideo(display);
+            showStillImage(display);
         }
+    }
+
+    private void showStillImage(Display display) {
+        OZUIElement still = new OZUIElement();
+        configureFullscreen(still);
+        still.style.backgroundImage.set(image);
+        still.style.backgroundImageScaleMode.set(ScaleMode.StretchToFill);
+        display.screen.addChild(still);
+    }
+
+    private static void configureFullscreen(UIElement element) {
+        element.setPivot(Pivot.UpperLeft);
+        element.setPosition(0, 0, true);
+        element.setSize(100, 100, true);
+        element.setClickable(false);
+        element.setPickable(false);
     }
 
     static String videoErrorMessage(String error) {
@@ -144,10 +155,19 @@ public final class TravelScreenService {
         if (remaining == 0) { complete(player); return; }
         plugin.executeDelayed(remaining / 1000f, () -> {
             if (arrivals.get(uid) == pending) {
-                arrivals.remove(uid);
-                remove(uid, player);
-                if (player.isConnected()) pending.completion().run();
+                if (player.isConnected()) complete(player);
+                else cancelArrival(player);
             }
+        });
+    }
+
+    /** Run only while this arrival still owns the screen and the player is connected. */
+    public void duringArrival(Player player, float delay, Runnable action) {
+        String uid = player.getUID();
+        Pending pending = arrivals.get(uid);
+        if (pending == null) return;
+        plugin.executeDelayed(delay, () -> {
+            if (arrivals.get(uid) == pending && player.isConnected()) action.run();
         });
     }
 
@@ -163,11 +183,15 @@ public final class TravelScreenService {
         remove(player);
     }
 
-    public void complete(Player player) {
-        if (player == null) return;
-        Pending pending = arrivals.remove(player.getUID());
-        remove(player);
-        if (pending != null) pending.completion().run();
+    private void complete(Player player) {
+        String uid = player.getUID();
+        Pending pending = arrivals.remove(uid);
+        Display display = active.get(uid);
+        try {
+            if (pending != null) pending.completion().run();
+        } finally {
+            if (active.get(uid) == display) remove(uid, player);
+        }
     }
 
     public void remove(Player player) {

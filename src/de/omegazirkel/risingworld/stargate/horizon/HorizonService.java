@@ -32,6 +32,8 @@ import net.risingworld.api.worldelements.Area3D;
 
 /** Server-thread gate passage workflow; native areas are used only for temporary admin previews. */
 public final class HorizonService {
+    private static final float LOCAL_VIDEO_TELEPORT_DELAY_SECONDS = 0.25f;
+
     private final OZStargate plugin;
     private final HorizonStore store;
     private final LocalGateStore gates;
@@ -56,12 +58,14 @@ public final class HorizonService {
     private java.util.function.Consumer<LocalTravel> localTravelObserver = travel -> { };
     public record LocalTravel(Player player, String source, String target) { }
     public void setLocalTravelObserver(java.util.function.Consumer<LocalTravel> observer) { localTravelObserver = observer; }
+    private BiConsumer<Player, String> arrivalPreparation = (player, gateId) -> { };
     private BiConsumer<Player, String> arrivalObserver = (player, gateId) -> { };
     private BiConsumer<Player, String> arrivalPlayerObserver = (player, gateId) -> { };
     private TravelScreenService travelScreen;
 
     public void setTravelObserver(BiConsumer<Player, String> observer) { travelObserver = observer; }
     public void setTravelScreen(TravelScreenService service) { travelScreen = service; }
+    public void setArrivalPreparation(BiConsumer<Player, String> preparation) { arrivalPreparation = preparation; }
     public void setArrivalObserver(BiConsumer<Player, String> observer) { arrivalObserver = observer; }
     public void setArrivalPlayerObserver(BiConsumer<Player, String> observer) { arrivalPlayerObserver = observer; }
 
@@ -208,34 +212,38 @@ public final class HorizonService {
                     TravelScreenMode screenMode = StargatePlayerPluginSettings.travelScreenMode(player);
                     boolean wasInvisible = player.isInvisible();
                     if (!store.beginLocalTravel(uid, wasInvisible)) return;
+                    boolean deferPosition = screenMode == TravelScreenMode.VIDEO;
                     boolean arrivalScheduled = false;
                     try {
                         travelObserver.accept(player, entered);
                         travelScreen.show(player, startedAt, screenMode);
                         player.setInvisible(true);
-                        player.setPosition(destination.position());
-                        player.setRotation(destination.rotation());
-                        reset(player);
-                        localTravelObserver.accept(new LocalTravel(player, entered, localTarget));
+                        if (!deferPosition) positionLocalArrival(player, entered, localTarget, destination);
                         travelScreen.finishArrival(player, screenMode.visible() ? startedAt : 0, () -> {
-                            player.setInvisible(wasInvisible);
-                            Server.savePlayers();
-                            try { store.clearLocalTravel(uid); }
-                            catch (SQLException ex) { OZStargate.logger().error("Cannot clear local Stargate visibility: " + ex.getMessage()); }
+                            restoreLocalVisibility(player, wasInvisible);
                             if (player.isConnected()) arrivalPlayerObserver.accept(player, localTarget);
                         });
+                        if (deferPosition) {
+                            // Queue the HUD first, then move early so the destination builds beneath the clip.
+                            travelScreen.duringArrival(player, LOCAL_VIDEO_TELEPORT_DELAY_SECONDS, () -> {
+                                try {
+                                    arrivalPreparation.accept(player, localTarget);
+                                    positionLocalArrival(player, entered, localTarget, destination);
+                                } catch (RuntimeException ex) {
+                                    OZStargate.logger().error("Local Stargate arrival failed: " + ex.getMessage());
+                                    travelScreen.cancelArrival(player);
+                                    restoreLocalVisibility(player, wasInvisible);
+                                }
+                            });
+                        }
                         arrivalScheduled = true;
                         plugin.executeDelayed(12f, () -> recoverOverdueLocalTravel(player));
                     } finally {
                         if (!arrivalScheduled) {
-                            travelScreen.remove(player);
-                            player.setInvisible(wasInvisible);
-                            Server.savePlayers();
-                            store.clearLocalTravel(uid);
+                            travelScreen.cancelArrival(player);
+                            restoreLocalVisibility(player, wasInvisible);
                         }
                     }
-                    arrivalObserver.accept(player, localTarget);
-                    StargateChat.debug(player, i18n.get("tc.stargate.sector.arrived", player));
                 } catch (SQLException | RuntimeException ex) {
                     OZStargate.logger().error("Local Stargate arrival failed: " + ex.getMessage());
                 }
@@ -246,6 +254,22 @@ public final class HorizonService {
             // A single synchronous custody boundary; it also rejects active or ambiguous transfers.
             if (transfers.warp(player, window.targetGateId(), true)) travelObserver.accept(player, entered);
         });
+    }
+
+    private void restoreLocalVisibility(Player player, boolean wasInvisible) {
+        player.setInvisible(wasInvisible);
+        Server.savePlayers();
+        try { store.clearLocalTravel(player.getUID()); }
+        catch (SQLException ex) { OZStargate.logger().error("Cannot clear local Stargate visibility: " + ex.getMessage()); }
+    }
+
+    private void positionLocalArrival(Player player, String source, String target, LocalGateStore.Gate destination) {
+        player.setPosition(destination.position());
+        player.setRotation(destination.rotation());
+        reset(player);
+        localTravelObserver.accept(new LocalTravel(player, source, target));
+        arrivalObserver.accept(player, target);
+        StargateChat.debug(player, i18n.get("tc.stargate.sector.arrived", player));
     }
 
     /** Suppress queued movement and establish a fresh baseline after spawn/arrival. */

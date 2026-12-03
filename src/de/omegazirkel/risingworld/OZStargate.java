@@ -8,6 +8,7 @@ import de.omegazirkel.risingworld.tools.OZLogger;
 import net.risingworld.api.Plugin;
 import net.risingworld.api.events.EventMethod;
 import net.risingworld.api.events.Listener;
+import net.risingworld.api.events.general.HttpRequestEvent;
 import net.risingworld.api.events.player.PlayerCommandEvent;
 import net.risingworld.api.events.player.PlayerObjectInteractionEvent;
 import net.risingworld.api.events.player.PlayerGameObjectInteractionEvent;
@@ -49,6 +50,11 @@ public class OZStargate extends Plugin implements Listener, FileChangeListener {
     @Override
     public void onSettingsChanged(Path settingsPath) {
         runtime.reloadSettings(settingsPath);
+    }
+
+    @EventMethod
+    public void onHttpRequest(HttpRequestEvent event) {
+        runtime.onHttpRequest(event);
     }
 
     @EventMethod

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.12.0] - 2026-12-03 | Wormhole travel video
+
+- Bundle a ten-second wormhole video with sound and serve it from Rising World's dedicated-server webserver.
+- Add administrator settings for the bundled clip, an override URL, and an optional public webserver base URL.
+- Load the local destination beneath the travel video. Show the still-image fallback if playback fails.
+
 ## [0.11.0] - 2026-12-02 | Protected travel and Compatibility V2
 
 - Support native transfers to password-protected destinations in trusted Stargate networks.

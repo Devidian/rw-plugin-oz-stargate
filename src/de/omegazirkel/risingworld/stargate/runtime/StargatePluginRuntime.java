@@ -44,6 +44,7 @@ import de.omegazirkel.risingworld.stargate.transfer.TransferStore;
 import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginData;
 import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
 import de.omegazirkel.risingworld.stargate.ui.TravelScreenService;
+import de.omegazirkel.risingworld.stargate.web.TravelVideoRoute;
 import de.omegazirkel.risingworld.stargate.ui.StargatePluginInfoStatusProvider;
 import de.omegazirkel.risingworld.tools.I18n;
 import de.omegazirkel.risingworld.tools.db.SQLiteConnectionFactory;
@@ -57,6 +58,7 @@ import de.omegazirkel.risingworld.tools.ui.PluginShortcutVisibility;
 import de.omegazirkel.risingworld.tools.ui.SharedIndicatorProvider;
 import de.omegazirkel.risingworld.tools.ui.SharedIndicators;
 import net.risingworld.api.Server;
+import net.risingworld.api.events.general.HttpRequestEvent;
 import net.risingworld.api.objects.Player;
 
 public final class StargatePluginRuntime {
@@ -79,6 +81,7 @@ public final class StargatePluginRuntime {
     private final GateVisualService visuals;
     private final GateAudioService audio;
     private final TravelScreenService travelScreen;
+    private final TravelVideoRoute travelVideo;
     private final FirstArrivalService firstArrival;
     private final AddressBookService addressBook;
     private final DiscoveryService discovery;
@@ -133,7 +136,8 @@ public final class StargatePluginRuntime {
         addressBook = new AddressBookService(plugin, settings, i18n, addressBookStore,
                 consoles, dhdModelStore, gates, network);
         network.setAddressBook(addressBook);
-        travelScreen = new TravelScreenService(plugin);
+        travelVideo = new TravelVideoRoute(plugin, settings);
+        travelScreen = new TravelScreenService(plugin, travelVideo::videoUrl);
         audio = new GateAudioService(settings);
         localDial = new LocalDialService(plugin, localSectors, gates, network, i18n);
         localDial.setAddressBook(addressBook);
@@ -163,6 +167,7 @@ public final class StargatePluginRuntime {
         horizons.setTravelObserver(visuals::travelled);
         horizons.setLocalTravelObserver(travel -> discordEvents.internal(travel.player(), travel.source(), travel.target()));
         horizons.setTravelScreen(travelScreen);
+        horizons.setArrivalPreparation(visuals::prepareArrival);
         horizons.setArrivalObserver(visuals::arrived);
         horizons.setArrivalPlayerObserver(visuals::arrivedPlayer);
         transfers.setArrivalSoundObserver(visuals::arrived);
@@ -229,10 +234,12 @@ public final class StargatePluginRuntime {
         PlayerPluginSettingsOverlay.registerPlayerPluginData(new StargatePlayerPluginData(pluginName, version));
         PlayerPluginSettingsOverlay.registerPlayerPluginAdminSettings(new PlayerPluginAdminSettings(pluginName, version,
                 settings::adminSettingsEntries, () -> reloadSettings(settings.worldSettingsPath())));
+        travelVideo.start();
         OZStargate.logger().info("✅ " + plugin.getName() + " Plugin is enabled version:" + version);
     }
 
     public void disable() {
+        travelVideo.close();
         events.close();
         erasureRegistration.close();
         relayErasureRegistration.close();
@@ -285,6 +292,10 @@ public final class StargatePluginRuntime {
         } else if (!Objects.equals(priorPassword, settings.serverPassword)) {
             network.syncServerPassword();
         }
+    }
+
+    public void onHttpRequest(HttpRequestEvent event) {
+        travelVideo.onRequest(event);
     }
 
     public StargatePlayerEventHandler events() {

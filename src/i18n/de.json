@@ -37,6 +37,22 @@
       }
     },
     "setting": {
+      "travel": {
+        "label": "Reisevideo",
+        "desc": "Legt fest, welches Video dieser Server für Stargate-Reisen verwendet.",
+        "videourl": {
+          "label": "Eigene Video-URL",
+          "desc": "Eine direkte HTTP(S)-Video-URL eintragen oder das Feld leer speichern, um das mitgelieferte Video zu verwenden."
+        },
+        "bundledvideoenabled": {
+          "label": "Mitgeliefertes Wurmlochvideo",
+          "desc": "Verwendet den mitgelieferten Clip bei leerer eigener URL und nativer Webserver-Freigabe."
+        },
+        "videopublicbaseurl": {
+          "label": "Öffentliche Webserver-Basis-URL",
+          "desc": "Optionale HTTP(S)-Basis für NAT oder einen Reverse Proxy. Leer lassen, um die Adresse des verbundenen Spielservers zu verwenden."
+        }
+      },
       "eventlogs": {
         "label": "Ereignisprotokolle",
         "desc": "Wähle die Ereignisse, die dieses Plugin meldet.",
