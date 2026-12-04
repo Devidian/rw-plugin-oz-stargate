@@ -110,7 +110,7 @@ addresses stay local if the network is enabled later.
 
 ## Installation
 
-Requires OZ Tools 0.31.0 and PluginAPI 0.9.4. Build with Java 25 and `mvn -B clean package`. Deploy `dist/OZStargate/` to `Plugins/OZStargate/`, preserving `settings.<world>.json` and `<world>.db`.
+Requires OZ Tools 0.31.3 and PluginAPI 0.9.4. Build with Java 25 and `mvn -B clean package`. Deploy `dist/OZStargate/` to `Plugins/OZStargate/`, preserving `settings.<world>.json` and `<world>.db`.
 
 ### Sound themes
 
@@ -132,7 +132,7 @@ administrator supplied content; verify rights before distribution.
 
 ## Installation and compatibility
 
-Requires OZ Tools 0.31.0 and the Rising World Unity API 0.9.4 baseline. Extract the release ZIP into Plugins, preserving world settings and SQLite databases during updates. Configure OZ Stargate Network 0.6.0 and a reachable advertised game-server address for alias synchronization, network addresses and server-scoped network-code migration. Upgrade the relay before the plugin. Network codes group servers but do not authenticate them. Administrators can use an unpredictable `networkCode.override` to isolate a network. Back up both player and plugin databases before rollback; never restore only one side of an in-flight transfer.
+Requires OZ Tools 0.31.3 and the Rising World Unity API 0.9.4 baseline. Extract the release ZIP into Plugins, preserving world settings and SQLite databases during updates. Configure OZ Stargate Network 0.6.0 and a reachable advertised game-server address for alias synchronization, network addresses and server-scoped network-code migration. Upgrade the relay before the plugin. Network codes group servers but do not authenticate them. Administrators can use an unpredictable `networkCode.override` to isolate a network. Back up both player and plugin databases before rollback; never restore only one side of an in-flight transfer.
 
 The DHD shows gate aliases by default. Players may choose local or network addresses in personal plugin settings; a known local address is the fallback. The DHD network-gate filter is enabled by default and remembers each player's choice in their plugin settings. Admins can set an alias with the DHD pencil button and mark a gate as a start gate with the confirmed I/O switch. Start-gate flags remain in the world's plugin database and are not sent to the relay.
 
@@ -325,7 +325,7 @@ The DHD address list now has a session-local network-gate switch and a native se
 
 ## OZ Events integration
 
-Event reports use the optional OZ Events provider. Install OZ Tools 0.31.0 or later before installing this plugin.
+Event reports use the optional OZ Events provider. Install OZ Tools 0.31.3 or later before installing this plugin.
 Gameplay continues when OZ Events is absent. Existing Discord event channel and thread
 settings no longer route these reports. Configure the event language, retention and
 optional Discord forwarding in OZ Events. Forwarding is disabled by default and

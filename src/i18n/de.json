@@ -377,6 +377,10 @@
         "render_error": "Das DHD-Modell konnte nicht geladen werden; Details im Serverlog."
       },
       "dhd": {
+        "tooltip_entry_gate": "Als Server-Eingangsgate festlegen",
+        "tooltip_start_gate_enable": "Als Startgate festlegen",
+        "tooltip_start_gate_disable": "Startgate entfernen",
+        "tooltip_personal_name": "Persönlichen Tornamen bearbeiten",
         "title": "DHD · Stargate PH_GATE",
         "description": "Wähle eine bekannte Toradresse, gib eine ID ein oder entdecke ein neues Tor.",
         "legend": "Ein geöffnetes Wurmloch bleibt eine Minute bestehen.",

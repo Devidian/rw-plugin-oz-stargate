@@ -377,6 +377,10 @@
         "render_error": "Could not load the DHD model; check the server log."
       },
       "dhd": {
+        "tooltip_entry_gate": "Set as server entry gate",
+        "tooltip_start_gate_enable": "Set as start gate",
+        "tooltip_start_gate_disable": "Remove as start gate",
+        "tooltip_personal_name": "Edit personal gate name",
         "title": "DHD · Stargate PH_GATE",
         "description": "Choose a known gate address, enter an ID, or discover a new gate.",
         "legend": "An open wormhole remains active for one minute.",

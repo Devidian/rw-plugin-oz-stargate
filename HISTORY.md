@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.12.1] - 2026-12-04 | Localized tooltips
+
+- Requires OZ Tools 0.31.3 or later.
+
+- DHD buttons now display German and English tooltips for setting an entry gate, setting or clearing the start gate, editing names and refreshing the address book.
+
 ## [0.12.0] - 2026-12-03 | Wormhole travel video
 
 - Bundle a ten-second wormhole video with sound and serve it from Rising World's dedicated-server webserver.

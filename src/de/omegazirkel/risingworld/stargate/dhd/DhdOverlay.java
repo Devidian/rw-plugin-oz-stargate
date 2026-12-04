@@ -57,6 +57,7 @@ final class DhdOverlay extends BasePluginOverlay {
         selection = label(16, 42, 14);
         selection.style.width.set(50, Unit.Percent);
         entryGate = button("★", 54, 12, 4, () -> service.selectEntryGate(session), true);
+        entryGate.setTextTooltip(text("tooltip_entry_gate"));
         entryGate.style.height.set(26, Unit.Pixel);
         entryGate.setVisible(session.player.isAdmin());
         startGate = AdvancedButtonFactory.custom(
@@ -75,11 +76,14 @@ final class DhdOverlay extends BasePluginOverlay {
         startGate.style.height.set(26, Unit.Pixel);
         startGate.setVisible(session.player.isAdmin());
         editAlias = button("✎", 85, 12, 4, () -> service.editAlias(session), true);
+        editAlias.setTextTooltip(text("alias_title"));
         editAlias.style.height.set(26, Unit.Pixel);
         editAlias.setVisible(session.player.isAdmin());
         personalName = button("▤", 90, 12, 4, () -> service.editPersonalName(session), true);
+        personalName.setTextTooltip(text("tooltip_personal_name"));
         personalName.style.height.set(26, Unit.Pixel);
         refresh = button("↻", 95, 12, 4, () -> service.refreshFromRelay(session), true);
+        refresh.setTextTooltip(text("refresh"));
         refresh.style.height.set(26, Unit.Pixel);
         networkFilter = toggleButton("network_filter", 55, 48, 20, () -> service.toggleNetwork(session));
         networkFilter.style.height.set(34, Unit.Pixel);
@@ -259,6 +263,7 @@ final class DhdOverlay extends BasePluginOverlay {
         available(entryGate, session.player.isAdmin() && !session.loading && !session.entryGate);
         startGate.setState(!session.player.isAdmin() || session.loading ? AdvancedBaseButton.State.DISABLED
                 : session.startGate ? AdvancedBaseButton.State.EXTRA_1 : AdvancedBaseButton.State.DEFAULT);
+        startGate.setTextTooltip(text(session.startGate ? "tooltip_start_gate_disable" : "tooltip_start_gate_enable"));
     }
 
     void updateDiscovery() { updateDiscovery(network.gateView(session.gateId)); }
