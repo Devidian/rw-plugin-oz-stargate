@@ -9,7 +9,7 @@
     "network_code_changed.enabled": true
   },
   "enableWelcomeMessage": false,
-  "relay": { "url": "wss://sgn.omega-zirkel.de/ws", "advertisedHost": "" },
+  "relay": { "url": "wss://rw-sgn.omega-zirkel.de/ws", "advertisedHost": "" },
   "networkCode": { "override": "", "trusted": "", "automaticV2": false },
   "network": { "enabled": false },
   "forbiddenActions": { "ChangeGameMode": true },

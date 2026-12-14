@@ -32,7 +32,7 @@ public class PluginSettings {
 
 	// Settings
 	public boolean enableWelcomeMessage = false;
-	public String relayUrl = "wss://sgn.omega-zirkel.de/ws";
+	public String relayUrl = "wss://rw-sgn.omega-zirkel.de/ws";
 	public String relayAdvertisedHost = "";
 	public String serverPassword = "";
 	public String networkCodeOverride = "";

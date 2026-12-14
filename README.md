@@ -20,7 +20,7 @@ Admins can use `/sg registerGate` at their current position and `/sg unregisterG
 
 Remote gate transitions and their animation timestamps are tracked on the game server thread. Relay requests, transfer custody and local gate state keep their existing owners.
 
-`settings.<world>.json` contains `relay.url`, the required `relay.advertisedHost` (reachable IPv4 or DNS name), optional `networkCode.override`, `networkCode.trusted`, and `forbiddenActions.ChangeGameMode` (default `true`). The trusted code is written by the relay response and shown read-only in the admin workflow. The computed network code includes the forbidden-action flags; it is a routing value, not a secret. The default relay URL is `wss://sgn.omega-zirkel.de/ws`. Use the relay only with a controlled group of trusted servers behind TLS.
+`settings.<world>.json` contains `relay.url`, the required `relay.advertisedHost` (reachable IPv4 or DNS name), optional `networkCode.override`, `networkCode.trusted`, and `forbiddenActions.ChangeGameMode` (default `true`). The trusted code is written by the relay response and shown read-only in the admin workflow. The computed network code includes the forbidden-action flags; it is a routing value, not a secret. The default relay URL is `wss://rw-sgn.omega-zirkel.de/ws`. Use the relay only with a controlled group of trusted servers behind TLS.
 
 ### Automatic compatibility profile V2
 

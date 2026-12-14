@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.12.2] - 2026-12-14
+
+- Connect directly to `wss://rw-sgn.omega-zirkel.de/ws` by default so an outage of the legacy proxy no longer interrupts new connections using the default settings.
+- Existing world settings are preserved. To switch an existing world, update relay.url in its settings file.
+- Requires OZ Tools 0.31.3 or later.
+
 ## [0.12.1] - 2026-12-04 | Localized tooltips
 
 - Requires OZ Tools 0.31.3 or later.
