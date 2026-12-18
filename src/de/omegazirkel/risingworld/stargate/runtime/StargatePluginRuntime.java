@@ -298,6 +298,10 @@ public final class StargatePluginRuntime {
         travelVideo.onRequest(event);
     }
 
+    public void onPlayerSoundEnd(net.risingworld.api.events.player.PlayerSoundEndEvent event) {
+        audio.onSoundEnd(event);
+    }
+
     public StargatePlayerEventHandler events() {
         return events;
     }

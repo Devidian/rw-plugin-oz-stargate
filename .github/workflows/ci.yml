@@ -79,14 +79,14 @@ jobs:
             -Dfile=libs/PluginAPI.jar \
             -DgroupId=net.risingworld \
             -DartifactId=PluginAPI \
-            -Dversion=0.9.4 \
+            -Dversion=0.9.4.5 \
             -Dpackaging=jar
 
       - name: Checkout OZ Tools dependency
         uses: actions/checkout@v6
         with:
           repository: Devidian/rw-plugin-oz-tools
-          ref: v0.31.3
+          ref: v0.37.0
           path: .ci/rw-plugin-oz-tools
 
       - name: Install OZ Tools PluginAPI locally
@@ -96,7 +96,7 @@ jobs:
             -Dfile=libs/PluginAPI.jar \
             -DgroupId=net.risingworld \
             -DartifactId=PluginAPI \
-            -Dversion=0.9.4 \
+            -Dversion=0.9.4.5 \
             -Dpackaging=jar
 
       - name: Install OZ Tools locally
@@ -183,14 +183,14 @@ jobs:
             -Dfile=libs/PluginAPI.jar \
             -DgroupId=net.risingworld \
             -DartifactId=PluginAPI \
-            -Dversion=0.9.4 \
+            -Dversion=0.9.4.5 \
             -Dpackaging=jar
 
       - name: Checkout OZ Tools dependency
         uses: actions/checkout@v6
         with:
           repository: Devidian/rw-plugin-oz-tools
-          ref: v0.31.3
+          ref: v0.37.0
           path: .ci/rw-plugin-oz-tools
 
       - name: Install OZ Tools PluginAPI locally
@@ -200,7 +200,7 @@ jobs:
             -Dfile=libs/PluginAPI.jar \
             -DgroupId=net.risingworld \
             -DartifactId=PluginAPI \
-            -Dversion=0.9.4 \
+            -Dversion=0.9.4.5 \
             -Dpackaging=jar
 
       - name: Install OZ Tools locally

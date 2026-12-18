@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [0.12.3] - 2026-12-18
+
+- Finished or interrupted sounds are cleaned up per player. Gate operation remains independent of playback. The shortcut starts hidden unless a preference is saved.
+- Requires Rising World 0.9.4.5 and OZ Tools 0.37.0.
+
 ## [0.12.2] - 2026-12-14
 
 - Connect directly to `wss://rw-sgn.omega-zirkel.de/ws` by default so an outage of the legacy proxy no longer interrupts new connections using the default settings.

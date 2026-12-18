@@ -15,6 +15,7 @@ import de.omegazirkel.risingworld.stargate.PluginSettings;
 import de.omegazirkel.risingworld.stargate.network.GateNetworkClient;
 import de.omegazirkel.risingworld.stargate.visual.GateVisualPlacement;
 import net.risingworld.api.assets.SoundAsset;
+import net.risingworld.api.events.player.PlayerSoundEndEvent;
 import net.risingworld.api.objects.Player;
 import net.risingworld.api.sounds.Sound;
 import net.risingworld.api.utils.Vector3f;
@@ -216,6 +217,23 @@ public final class GateAudioService {
     public static boolean enabled(Player player) {
         return player != null && player.isConnected() && (OZTools.playerSettings() == null
                 || OZTools.playerSettings().getBoolean(player.getDbID(), PLAYER_ENABLED_KEY).orElse(true));
+    }
+
+    public void onSoundEnd(PlayerSoundEndEvent event) {
+        if (closed || event.isGameSound()) return;
+        int playerId = event.getPlayer().getID();
+        int soundId = event.getSoundID();
+        for (List<Playing> sounds : oneShots.values()) {
+            for (var iterator = sounds.iterator(); iterator.hasNext();) {
+                Playing playing = iterator.next();
+                if (playing.player().getID() != playerId || playing.sound().getID() != soundId) continue;
+                iterator.remove();
+                if (event.getReason() == PlayerSoundEndEvent.Reason.Failed) {
+                    OZStargate.logger().debug("Stargate sound failed on client: " + playing.file());
+                }
+                return;
+            }
+        }
     }
 
     public void disconnect(Player player) {

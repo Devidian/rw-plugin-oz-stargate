@@ -68,9 +68,10 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
     }
 
     public boolean shortcutVisible(Player player) {
-        return player == null || OZTools.playerSettings() == null
-                || OZTools.playerSettings().getBoolean(player.getDbID(),
-                        PluginShortcutVisibility.playerSettingKey(pluginLabel)).orElse(true);
+        var settings = OZTools.playerSettings();
+        return player != null && settings != null
+                && settings.getBoolean(player.getDbID(),
+                        PluginShortcutVisibility.playerSettingKey(pluginLabel)).orElse(false);
     }
 
     public boolean debugMessagesVisible(Player player) {

@@ -63,6 +63,11 @@ public class OZStargate extends Plugin implements Listener, FileChangeListener {
     }
 
     @EventMethod
+    public void onPlayerSoundEnd(net.risingworld.api.events.player.PlayerSoundEndEvent event) {
+        runtime.onPlayerSoundEnd(event);
+    }
+
+    @EventMethod
     public void onNpcEnterArea(net.risingworld.api.events.npc.NpcEnterAreaEvent event) {
         runtime.events().onNpcEnterArea(event);
     }
