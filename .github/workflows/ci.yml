@@ -86,10 +86,10 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: Devidian/rw-plugin-oz-tools
-          ref: v0.37.0
+          ref: d7a29fbbf430869a8a9f32c85060f770e5f3a5de # MapLayers API
           path: .ci/rw-plugin-oz-tools
 
-      - name: Install OZ Tools PluginAPI locally
+      - name: Install OZ Tools locally
         working-directory: .ci/rw-plugin-oz-tools
         run: |
           mvn -B install:install-file \
@@ -98,10 +98,7 @@ jobs:
             -DartifactId=PluginAPI \
             -Dversion=0.9.4.5 \
             -Dpackaging=jar
-
-      - name: Install OZ Tools locally
-        working-directory: .ci/rw-plugin-oz-tools
-        run: mvn -B -DskipTests install
+          mvn -B -DskipTests install
 
       - name: Check API helper
         run: ./scripts/verify-plugin-api.sh --summary
@@ -190,10 +187,10 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: Devidian/rw-plugin-oz-tools
-          ref: v0.37.0
+          ref: d7a29fbbf430869a8a9f32c85060f770e5f3a5de # MapLayers API
           path: .ci/rw-plugin-oz-tools
 
-      - name: Install OZ Tools PluginAPI locally
+      - name: Install OZ Tools locally
         working-directory: .ci/rw-plugin-oz-tools
         run: |
           mvn -B install:install-file \
@@ -202,10 +199,7 @@ jobs:
             -DartifactId=PluginAPI \
             -Dversion=0.9.4.5 \
             -Dpackaging=jar
-
-      - name: Install OZ Tools locally
-        working-directory: .ci/rw-plugin-oz-tools
-        run: mvn -B -DskipTests install
+          mvn -B -DskipTests install
 
       - name: Verify tag, POM, and plugin.yml versions match
         if: startsWith(github.ref, 'refs/tags/')

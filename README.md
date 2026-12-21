@@ -383,3 +383,7 @@ Administrators can run `/sg testvideo [url]` to test the game's video player
 without traveling. Omit the URL to try the reference WebM clip, or pass a direct
 public HTTP or HTTPS video URL. Each probe logs playback events, closes after
 12 seconds at most, and leaves the travel settings unchanged.
+
+## Optional OZ Map integration
+
+Enable Stargates on the map to see gates in this world that appear in your personal address book. Hover for network address, local address, alias and your personal name. Missing values appear as a dash. Faction shares alone and remote entry points do not grant map visibility, even for admins. The layer does not dial or contact the relay. Administrators can disable stargate:gates under Registered map layers or limit it to explored terrain in OZ Map.

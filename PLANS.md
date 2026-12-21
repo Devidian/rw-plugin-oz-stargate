@@ -1,5 +1,6 @@
 # OZ Stargate plan
 
+- [x] Optional map layer for personally known local gates. Accepted on Development.
 - [x] Use local gate addresses as the DHD fallback without Stargate consent.
 - [ ] Confirm the local DHD entries with a nonconsenting player on Development.
 - [ ] Validate remote gate-state transitions, DHD animation, disconnect and reconnect on Development.

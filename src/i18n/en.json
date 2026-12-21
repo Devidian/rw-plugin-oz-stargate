@@ -1,4 +1,9 @@
 {
+  "tc.stargate.map.layer": "Stargates",
+  "tc.stargate.map.network": "Network address",
+  "tc.stargate.map.local": "Local address",
+  "tc.stargate.map.alias": "Alias",
+  "tc.stargate.map.personal": "Personal name",
   "tc": {
     "shortcut": {
       "visible": "Show Stargate shortcut in /ozt and inventory"

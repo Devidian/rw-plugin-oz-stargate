@@ -12,6 +12,7 @@ import de.omegazirkel.risingworld.stargate.arrival.FirstArrivalService;
 import de.omegazirkel.risingworld.stargate.arrival.FirstArrivalStore;
 import de.omegazirkel.risingworld.stargate.addressbook.AddressBookService;
 import de.omegazirkel.risingworld.stargate.addressbook.AddressBookStore;
+import de.omegazirkel.risingworld.stargate.addressbook.StargateMapProvider;
 import de.omegazirkel.risingworld.stargate.discovery.DiscoveryCooldownStore;
 import de.omegazirkel.risingworld.stargate.discovery.DiscoveryCandidateStore;
 import de.omegazirkel.risingworld.stargate.discovery.DiscoveryPoolService;
@@ -84,6 +85,8 @@ public final class StargatePluginRuntime {
     private final TravelVideoRoute travelVideo;
     private final FirstArrivalService firstArrival;
     private final AddressBookService addressBook;
+    private final AddressBookStore addressBookStore;
+    private AutoCloseable mapLayers;
     private final DiscoveryService discovery;
     private final DiscoveryPoolService discoveryPool;
     private final InitialGateService initialGate;
@@ -106,7 +109,7 @@ public final class StargatePluginRuntime {
         GateVisualStore visualStore = new GateVisualStore(database);
         TransferStore transferStore = new TransferStore(database);
         FirstArrivalStore firstArrivalStore = new FirstArrivalStore(database);
-        AddressBookStore addressBookStore = new AddressBookStore(database);
+        addressBookStore = new AddressBookStore(database);
         DiscoveryCooldownStore discoveryStore = new DiscoveryCooldownStore(database);
         DiscoveryCandidateStore candidateStore = new DiscoveryCandidateStore(database);
         InitialGateStore initialGateStore = new InitialGateStore(database);
@@ -235,10 +238,21 @@ public final class StargatePluginRuntime {
         PlayerPluginSettingsOverlay.registerPlayerPluginAdminSettings(new PlayerPluginAdminSettings(pluginName, version,
                 settings::adminSettingsEntries, () -> reloadSettings(settings.worldSettingsPath())));
         travelVideo.start();
+        try {
+            mapLayers = StargateMapProvider.register(plugin, addressBookStore, i18n);
+            OZStargate.logger().info("Registered stargate:gates map layer");
+        } catch (LinkageError | RuntimeException unavailable) {
+            OZStargate.logger().warn("Optional Stargate map unavailable " + unavailable);
+        }
         OZStargate.logger().info("✅ " + plugin.getName() + " Plugin is enabled version:" + version);
     }
 
     public void disable() {
+        if (mapLayers != null) {
+            try { mapLayers.close(); }
+            catch (Exception | LinkageError failure) { OZStargate.logger().warn("Stargate map cleanup failed " + failure); }
+            mapLayers = null;
+        }
         travelVideo.close();
         events.close();
         erasureRegistration.close();

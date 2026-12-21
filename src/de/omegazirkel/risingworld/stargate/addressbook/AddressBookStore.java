@@ -59,6 +59,41 @@ public final class AddressBookStore {
         return List.copyOf(ids);
     }
 
+    record MapGate(String id, double x, double z, String network, String local, String alias, String personal) {}
+
+    /** Same membership as knownLocal. Never include relay entry points, shared names or faction grants. */
+    synchronized List<MapGate> mapGates(String uid, double minX, double minZ, double maxX, double maxZ)
+            throws SQLException {
+        if (uid == null || uid.isBlank()) return List.of();
+        String sql = """
+                SELECT g.gate_id, COALESCE(v.pos_x, g.pos_x), COALESCE(v.pos_z, g.pos_z),
+                       a.global_address, a.local_address, l.alias, n.name
+                FROM (SELECT DISTINCT gate_id FROM stargate_address_book WHERE player_uid=?) b
+                JOIN stargates g ON g.gate_id=b.gate_id
+                LEFT JOIN stargate_visuals v ON v.gate_id=g.gate_id
+                LEFT JOIN stargate_addresses a ON a.gate_id=g.gate_id
+                LEFT JOIN stargate_aliases l ON l.gate_id=g.gate_id
+                LEFT JOIN stargate_personal_names n ON n.gate_id=g.gate_id AND n.player_uid=?
+                WHERE COALESCE(v.pos_x,g.pos_x)>=? AND COALESCE(v.pos_x,g.pos_x)<?
+                  AND COALESCE(v.pos_z,g.pos_z)>=? AND COALESCE(v.pos_z,g.pos_z)<?
+                ORDER BY g.gate_id
+                """;
+        List<MapGate> result = new ArrayList<>();
+        try (PreparedStatement query = database.prepareStatement(sql)) {
+            query.setString(1, uid);
+            query.setString(2, uid);
+            query.setDouble(3, minX);
+            query.setDouble(4, maxX);
+            query.setDouble(5, minZ);
+            query.setDouble(6, maxZ);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) result.add(new MapGate(rows.getString(1), rows.getDouble(2), rows.getDouble(3),
+                        rows.getString(4), rows.getString(5), rows.getString(6), rows.getString(7)));
+            }
+        }
+        return result;
+    }
+
     private List<String> list(String code, String uid, boolean pendingOnly) throws SQLException {
         List<String> ids = new ArrayList<>();
         try (PreparedStatement statement = database.prepareStatement("SELECT gate_id FROM stargate_address_book WHERE network_code=? AND player_uid=?"
