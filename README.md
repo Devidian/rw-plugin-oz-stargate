@@ -145,6 +145,14 @@ see current network Entry Gates alongside their discovered addresses. A former
 Entry Gate remains listed if it was discovered. The star reflects the current
 designation. Entry Gate selection is independent of the start-gate switch.
 
+### First spawn and Streamer Mode
+
+New characters use the configured gate exit as their personal Default spawn. The plugin requests the initial position during connection and corrects it at spawn if necessary. A first incoming transfer takes precedence and initializes Default only after the transfer claim and inventory application. Reconnects and later travel leave Default alone. Beds and the world spawn are unchanged.
+
+In the Stargate player settings, enable **Streamer Mode** to replace addresses with personal names, aliases or numbered unnamed entries. It starts disabled. DHD selection still uses the original destination. Enable it before broadcasting because earlier chat messages and external recordings cannot be recalled.
+
+Automatic entry and incoming travel use the native loading screen with the selected video, image or off setting. Loading ends with the native spawn event, independently of clip duration. Local travel retains its HUD.
+
 Admin PluginSettings control Discovery cooldown in minutes (default 5), an admin cooldown exemption (off), and random first arrival (on). When random arrival is off, new ordinary visitors use marked start gates; the sector 0,0 gate is the fallback. Incoming cross-server travelers still arrive at their transfer destination. OZ Events can record external travel, internal travel, discoveries and network status. Status messages omit the network code. Reopen the settings after changing values to refresh displayed options.
 
 On a fresh installation with no gates, the plugin searches the sector of the

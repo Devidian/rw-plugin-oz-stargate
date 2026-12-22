@@ -1,6 +1,7 @@
 package de.omegazirkel.risingworld.stargate.ui;
 
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import de.omegazirkel.risingworld.OZTools;
 import de.omegazirkel.risingworld.tools.ui.BasePlayerPluginSettingsPanel;
@@ -20,6 +21,7 @@ import net.risingworld.api.ui.style.Position;
 import net.risingworld.api.ui.style.Unit;
 
 public class StargatePlayerPluginSettings extends PlayerPluginSettings {
+    private static final String STREAMER_MODE_KEY = "oz.stargate.streamerMode";
     private static final String TRAVEL_SCREEN_MODE_KEY = "oz.stargate.travelScreenMode";
     private static final String TRAVEL_SCREEN_DISABLED_KEY = "oz.stargate.travelScreenDisabled";
     public static final String ADDRESS_MODE_KEY = "oz.stargate.dhdAddressMode";
@@ -28,6 +30,21 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
     public static final String ADDRESS_OWN = "OWN";
     public static final String ADDRESS_LOCAL = "LOCAL";
     public static final String ADDRESS_NETWORK = "NETWORK";
+
+    private final Consumer<Player> streamerModeChanged;
+
+    public static boolean streamerMode(Player player) {
+        var settings = OZTools.playerSettings();
+        return player != null && settings != null && storedStreamerMode(settings, player.getDbID());
+    }
+
+    static boolean storedStreamerMode(PlayerSettings settings, int playerId) {
+        return settings.getBoolean(playerId, STREAMER_MODE_KEY).orElse(false);
+    }
+
+    static void setStoredStreamerMode(PlayerSettings settings, int playerId, boolean enabled) {
+        settings.setBoolean(playerId, STREAMER_MODE_KEY, enabled);
+    }
 
     public static String addressMode(Player player) {
         if (player == null || OZTools.playerSettings() == null) return ADDRESS_ALIASES;
@@ -62,7 +79,8 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
             OZTools.playerSettings().setBoolean(player.getDbID(), NETWORK_FILTER_KEY, showNetwork);
     }
 
-    public StargatePlayerPluginSettings(String pluginLabel, String pluginVersion) {
+    public StargatePlayerPluginSettings(String pluginLabel, String pluginVersion, Consumer<Player> streamerModeChanged) {
+        this.streamerModeChanged = streamerModeChanged;
         this.pluginLabel = pluginLabel;
         this.pluginVersion = pluginVersion;
     }
@@ -120,6 +138,18 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
                 flexWrapper.addChild(choiceSetting(uiPlayer, "tc.settings.travel_screen.label",
                         "tc.settings.travel_screen.", TRAVEL_SCREEN_MODE_KEY, travelScreenMode(uiPlayer).name(),
                         TravelScreenMode.VIDEO.name(), TravelScreenMode.IMAGE.name(), TravelScreenMode.OFF.name()));
+                OZUIElement streamerSetting = defaultSettingsContainer();
+                streamerSetting.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel)
+                        .get("tc.settings.streamer_mode", uiPlayer)));
+                streamerSetting.addChild(switchButtons(uiPlayer, streamerMode(uiPlayer), event -> {
+                    var settings = OZTools.playerSettings();
+                    if (settings == null) return;
+                    int playerId = uiPlayer.getDbID();
+                    setStoredStreamerMode(settings, playerId, !storedStreamerMode(settings, playerId));
+                    streamerModeChanged.accept(uiPlayer);
+                    redrawContent();
+                }));
+                flexWrapper.addChild(streamerSetting);
                 flexWrapper.addChild(choiceSetting(uiPlayer, "tc.stargate.player.address_mode",
                         "tc.stargate.player.address_", ADDRESS_MODE_KEY, addressMode(uiPlayer),
                         ADDRESS_OWN, ADDRESS_ALIASES, ADDRESS_LOCAL, ADDRESS_NETWORK));

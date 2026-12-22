@@ -35,6 +35,8 @@ import de.omegazirkel.risingworld.stargate.sector.LocalSectorStore;
 import de.omegazirkel.risingworld.stargate.sector.SectorAddress;
 import de.omegazirkel.risingworld.stargate.sector.LocalDialService;
 import de.omegazirkel.risingworld.stargate.ui.StargateChat;
+import de.omegazirkel.risingworld.stargate.ui.GatePresentation;
+import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
 import de.omegazirkel.risingworld.tools.I18n;
 import de.omegazirkel.risingworld.tools.privacy.ErasureMessageSigner;
 import de.omegazirkel.risingworld.tools.ServerThreadDispatcher;
@@ -774,7 +776,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                         ids.removeAll(gates.ids());
                         ids.sort(String::compareTo);
                         request.addresses().accept(List.copyOf(ids));
-                    } else tell(player, "list", "PH_GATES", ids.isEmpty() ? "-" : String.join(", ", ids));
+                    } else tell(player, "list", "PH_GATES", gateList(player, ids));
                 }
                 case "addressBook" -> {
                     JsonArray list = payload.getAsJsonArray("gates");
@@ -802,8 +804,9 @@ public final class GateNetworkClient implements WebSocketHandler {
                             System.currentTimeMillis() + Math.min(60_000L, payload.get("expiresInMs").getAsLong())));
                     remoteStates.setClosingAt(request.sourceGateId(), System.nanoTime()
                             + Math.min(60_000L, payload.get("expiresInMs").getAsLong()) * 1_000_000L);
-                    tell(player, "dial_free", "PH_TARGET", payload.get("gateId").getAsString()
-                            + " (" + payload.get("host").getAsString() + ":" + payload.get("port").getAsInt() + ")");
+                    tell(player, "dial_free", "PH_TARGET", StargatePlayerPluginSettings.streamerMode(player)
+                            ? gateLabel(player, targetGateId)
+                            : targetGateId + " (" + payload.get("host").getAsString() + ":" + payload.get("port").getAsInt() + ")");
                     if (addressBook != null) addressBook.discover(player, targetGateId);
                 }
                 case "gateBlocked" -> tell(player, "dial_blocked", "PH_GATE", request.gateId());
@@ -850,7 +853,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                 for (Player player : Server.getAllPlayers()) tell(player, "gate_closed", "PH_GATE", gateId);
             }
         } else if (transition.announceIncoming()) {
-            StargateChat.incoming(gateId, sectors, i18n);
+            StargateChat.incoming(gateId, sectors, i18n, this::gateLabel);
         }
         notifyStateObservers();
     }
@@ -978,7 +981,22 @@ public final class GateNetworkClient implements WebSocketHandler {
     public void list(Player player) {
         List<String> ids = addressBook == null ? List.of() : addressBook.knownAddresses(player);
         if (player != null && player.isConnected()) player.sendTextMessage(i18n.get("tc.stargate.network.list", player)
-                .replace("PH_GATES", ids.isEmpty() ? "-" : String.join(", ", ids)));
+                .replace("PH_GATES", gateList(player, ids)));
+    }
+
+    private String gateList(Player player, List<String> ids) {
+        if (ids.isEmpty()) return "-";
+        return String.join(", ", ids.stream().map(id -> gateLabel(player, id)).toList());
+    }
+
+    /** Format a gate identifier or address for this viewer only. */
+    public String gateLabel(Player player, String gate) {
+        if (!StargatePlayerPluginSettings.streamerMode(player) || gate == null) return gate;
+        String alias = gateAlias(gate);
+        if (!GatePresentation.safeName(alias)) alias = addressAlias(gate);
+        if (!GatePresentation.safeName(alias) && addressBook != null) alias = addressBook.aliasByGateId(gate);
+        String personal = addressBook == null ? null : addressBook.personalName(player, gate);
+        return GatePresentation.label(i18n, player, personal, alias);
     }
 
     public String gateAlias(String gateId) {
@@ -1223,6 +1241,9 @@ public final class GateNetworkClient implements WebSocketHandler {
     private void tell(Player player, String key, String variable, String replacement) {
         if (player == null) return;
         String text = i18n.get("tc.stargate.network." + key, player);
+        if ("PH_GATE".equals(variable)) replacement = gateLabel(player, replacement);
+        if ("PH_SECTOR".equals(variable) && StargatePlayerPluginSettings.streamerMode(player))
+            replacement = GatePresentation.label(i18n, player, null, null);
         if (variable != null) text = text.replace(variable, replacement == null ? "" : replacement);
         StargateChat.debug(player, text);
     }

@@ -2,7 +2,7 @@ package de.omegazirkel.risingworld.stargate.arrival;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +20,9 @@ import de.omegazirkel.risingworld.stargate.ui.TravelScreenService;
 import de.omegazirkel.risingworld.stargate.visual.GateVisualService;
 import net.risingworld.api.events.player.PlayerConnectEvent;
 import net.risingworld.api.objects.Player;
+import net.risingworld.api.utils.SpawnPointType;
 
-/** One first regular arrival per world; transfers do not consume the visit. */
+/** Only a new native character may acquire an initial gate spawn. */
 public final class FirstArrivalService {
     private static final float STEP_SECONDS = GateAudioTiming.INCOMING_CHEVRON_MS / 1000f;
     private static final float OPEN_SECONDS = 10f;
@@ -36,7 +37,7 @@ public final class FirstArrivalService {
     private final HorizonService horizons;
     private final GateVisualService visuals;
     private final TravelScreenService travelScreen;
-    private record Candidate(Player player, boolean wasInvisible) { }
+    private record Candidate(Player player, String gateId, boolean wasInvisible) { }
     private final Map<String, Candidate> candidates = new HashMap<>();
     private final Map<String, Arrival> active = new HashMap<>();
     private final Map<String, GateNetworkClient.GateView> reserved = new HashMap<>();
@@ -63,70 +64,121 @@ public final class FirstArrivalService {
         String uid = player.getUID();
         try {
             FirstArrivalStore.Visit visit = store.visit(uid);
-            if (transfers.hasIncoming(uid)) {
-                if (visit == null && event.isNewPlayer()) store.pending(uid, false);
-                return;
-            }
-            if (visit == null && !event.isNewPlayer()) {
-                // Existing residents predate this feature.
-                store.done(uid);
+            String incomingId = transfers.incomingId(uid);
+            if (incomingId != null) {
+                if (visit == null && event.isNewPlayer()) store.pendingTransfer(uid, incomingId);
                 return;
             }
             if (visit != null && "DONE".equals(visit.state())) return;
-            if (visit == null || "PENDING".equals(visit.state())) store.arm(uid, player.isInvisible());
-            visit = store.visit(uid);
-            candidates.put(uid, new Candidate(player, visit.wasInvisible()));
-            player.setInvisible(true);
-        } catch (SQLException ex) {
-            OZStargate.logger().error("Cannot inspect first Stargate visit: " + ex.getMessage());
+            if (!event.isNewPlayer()) {
+                // Interrupted animation or legacy transfer. Never reroll a resident's destination.
+                if (visit != null && "ARRIVING".equals(visit.state())) player.setInvisible(visit.wasInvisible());
+                store.done(uid);
+                return;
+            }
+            String gateId = selectGate();
+            LocalGateStore.Gate gate = gateId == null ? null : gates.gate(gateId);
+            if (gate == null) {
+                store.done(uid);
+                return;
+            }
+            store.arm(uid, player.isInvisible());
+            candidates.put(uid, new Candidate(player, gateId, player.isInvisible()));
+            try {
+                setDefault(player, gate);
+            } catch (RuntimeException ex) {
+                OZStargate.logger().warn("Deferring initial default spawn until spawn event: " + ex.getMessage());
+            }
+            travelScreen.showLoading(player, StargatePlayerPluginSettings.travelScreenMode(player));
+            player.setPosition(gate.position());
+            player.setRotation(gate.rotation());
+        } catch (SQLException | RuntimeException ex) {
+            OZStargate.logger().error("Cannot prepare first Stargate visit: " + ex.getMessage());
         }
+    }
+
+    private static void setDefault(Player player, LocalGateStore.Gate gate) {
+        var exit = gate.position();
+        player.setSpawnPoint(SpawnPointType.Default, (double) exit.x, exit.y, exit.z, gate.rotation(), "");
+    }
+
+    /** Called after claim and inventory application, before the transfer's native save. */
+    public void transferred(Player player, String transferId, LocalGateStore.Gate gate) {
+        try {
+            var visit = store.visit(player.getUID());
+            if (visit == null || !visit.awaiting(transferId)) return;
+            setDefault(player, gate);
+            store.done(player.getUID());
+        } catch (SQLException | RuntimeException ex) {
+            OZStargate.logger().error("Cannot initialize incoming default spawn: " + ex.getMessage());
+        }
+    }
+
+    private String selectGate() throws SQLException {
+        List<String> free = new ArrayList<>(), incoming = new ArrayList<>();
+        List<String> fallbackFree = new ArrayList<>(), fallbackIncoming = new ArrayList<>();
+        for (String gateId : gates.ids()) {
+            var gate = gates.gate(gateId);
+            if (!visuals.hasPlacement(gateId) || gate == null
+                    || !SectorAddress.fromWorld(gate.position()).isAccessible()) continue;
+            GateNetworkClient.GateView view = network.gateView(gateId);
+            boolean eligible = settings.randomFirstArrival || gates.isStartGate(gateId);
+            if (network.isIdleForArtificialArrival(gateId) && !network.hasPendingUnregister(gateId)) {
+                if (eligible) free.add(gateId);
+                else if (gates.isOriginGate(gateId)) fallbackFree.add(gateId);
+            } else if ("OPEN".equals(view.state()) && "INCOMING".equals(view.direction())) {
+                if (eligible) incoming.add(gateId);
+                else if (gates.isOriginGate(gateId)) fallbackIncoming.add(gateId);
+            }
+        }
+        return chooseGate(free, incoming, fallbackFree, fallbackIncoming);
+    }
+
+    static String chooseGate(List<String> free, List<String> incoming, List<String> originFree,
+            List<String> originIncoming) {
+        for (var choices : List.of(free, incoming, originFree, originIncoming)) {
+            if (!choices.isEmpty()) return choices.get(ThreadLocalRandom.current().nextInt(choices.size()));
+        }
+        return null;
     }
 
     public void spawn(Player player) {
         if (closed) return;
         String uid = player.getUID();
         Candidate candidate = candidates.remove(uid);
-        if (candidate == null) return;
-        boolean wasInvisible = candidate.wasInvisible();
-        player.setInvisible(true);
-        travelScreen.show(player, System.currentTimeMillis(), StargatePlayerPluginSettings.travelScreenMode(player));
+        if (candidate == null || candidate.player() != player) return;
         try {
-            if (transfers.hasIncoming(uid)) { travelScreen.remove(player); return; }
-            List<String> free = new ArrayList<>(), incoming = new ArrayList<>();
-            List<String> fallbackFree = new ArrayList<>(), fallbackIncoming = new ArrayList<>();
-            for (String gateId : gates.ids()) {
-                var gate = gates.gate(gateId);
-                if (!visuals.hasPlacement(gateId) || gate == null
-                        || !SectorAddress.fromWorld(gate.position()).isAccessible()) continue;
-                GateNetworkClient.GateView view = network.gateView(gateId);
-                boolean eligible = settings.randomFirstArrival || gates.isStartGate(gateId);
-                if (network.isIdleForArtificialArrival(gateId) && !network.hasPendingUnregister(gateId)) {
-                    if (eligible) free.add(gateId);
-                    else if (gates.isOriginGate(gateId)) fallbackFree.add(gateId);
-                } else if ("OPEN".equals(view.state()) && "INCOMING".equals(view.direction())) {
-                    if (eligible) incoming.add(gateId);
-                    else if (gates.isOriginGate(gateId)) fallbackIncoming.add(gateId);
-                }
-            }
-            if (free.isEmpty() && incoming.isEmpty()) {
-                free.addAll(fallbackFree);
-                incoming.addAll(fallbackIncoming);
-            }
-            if (!free.isEmpty()) {
-                Collections.shuffle(free);
-                start(new Arrival(uid, player, free.get(0), wasInvisible, true));
-            } else if (!incoming.isEmpty()) {
-                Collections.shuffle(incoming);
-                start(new Arrival(uid, player, incoming.get(0), wasInvisible, false));
-            } else {
+            if (transfers.incomingId(uid) != null) return;
+            String id = candidate.gateId();
+            var gate = gates.gate(id);
+            if (gate == null || !visuals.hasPlacement(id)
+                    || !SectorAddress.fromWorld(gate.position()).isAccessible()) {
                 store.done(uid);
-                travelScreen.remove(player);
-                player.setInvisible(wasInvisible);
+                return;
             }
+            var exit = gate.position();
+            if (player.getPosition64().distanceSquared(exit.x, exit.y, exit.z) > 0.01) {
+                OZStargate.logger().warn("Initial gate position not retained at spawn, applying fallback");
+                player.setPosition(exit);
+            }
+            player.setRotation(gate.rotation());
+            var current = player.getSpawnPosition64(SpawnPointType.Default);
+            if (current == null || current.distanceSquared(exit.x, exit.y, exit.z) > 0.0001)
+                setDefault(player, gate);
+            horizons.reset(player);
+            // Gate state can change while the native client loads. Never take over a busy gate.
+            boolean artificial = network.isIdleForArtificialArrival(id) && !network.hasPendingUnregister(id);
+            var view = network.gateView(id);
+            if (!artificial && !("OPEN".equals(view.state()) && "INCOMING".equals(view.direction()))) {
+                store.done(uid);
+                return;
+            }
+            player.setInvisible(true);
+            start(new Arrival(uid, player, id, candidate.wasInvisible(), artificial));
         } catch (SQLException | RuntimeException ex) {
             Arrival arrival = active.get(uid);
             if (arrival != null) abort(arrival);
-            else { travelScreen.remove(player); player.setInvisible(wasInvisible); }
+            else player.setInvisible(candidate.wasInvisible());
             OZStargate.logger().error("Cannot start first Stargate arrival: " + ex.getMessage());
         }
     }
@@ -136,7 +188,7 @@ public final class FirstArrivalService {
         if (arrival.artificial()) {
             step(arrival, 1);
         } else {
-            position(arrival);
+            announce(arrival);
             plugin.executeDelayed(OPEN_SECONDS, () -> finish(arrival));
         }
     }
@@ -157,7 +209,7 @@ public final class FirstArrivalService {
         reserved.put(arrival.gateId(), new GateNetworkClient.GateView("OPEN", "INCOMING", "", 7,
                 true, GateAudioTiming.INCOMING_CHEVRON_MS, now, now));
         network.refreshViews();
-        try { position(arrival); }
+        try { announce(arrival); }
         catch (SQLException | RuntimeException ex) {
             abort(arrival);
             OZStargate.logger().error("First Stargate arrival gate disappeared: " + ex.getMessage());
@@ -166,14 +218,9 @@ public final class FirstArrivalService {
         plugin.executeDelayed(OPEN_SECONDS, () -> finish(arrival));
     }
 
-    private void position(Arrival arrival) throws SQLException {
+    private void announce(Arrival arrival) throws SQLException {
         LocalGateStore.Gate gate = gates.gate(arrival.gateId());
         if (gate == null) throw new SQLException("Arrival gate removed: " + arrival.gateId());
-        arrival.player().setPosition(gate.position());
-        arrival.player().setRotation(gate.rotation());
-        arrival.player().setInvisible(true);
-        horizons.reset(arrival.player());
-        travelScreen.remove(arrival.player());
         visuals.arrived(arrival.player(), arrival.gateId());
     }
 

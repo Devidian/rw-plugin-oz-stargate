@@ -210,6 +210,8 @@ public final class GatePlacementService {
         } catch (IllegalArgumentException ex) { tell(player, "ground"); }
     }
 
+    public String gateLabel(Player player, String gateId) { return network.gateLabel(player, gateId); }
+
     public String gateHere(Player player) {
         try { return sectors.gateAt(SectorAddress.fromWorld(player.getPosition())); }
         catch (SQLException | IllegalArgumentException ex) { return null; }

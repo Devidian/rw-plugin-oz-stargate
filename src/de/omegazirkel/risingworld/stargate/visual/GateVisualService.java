@@ -353,6 +353,6 @@ public final class GateVisualService {
     }
 
     private void tell(Player player, String key, String id) {
-        StargateChat.debug(player, i18n.get("tc.stargate.visual." + key, player).replace("PH_GATE", id));
+        StargateChat.debug(player, i18n.get("tc.stargate.visual." + key, player).replace("PH_GATE", network.gateLabel(player, id)));
     }
 }

@@ -48,6 +48,15 @@ public class StargateMapProviderTest {
         }
     }
 
+    @Test public void streamerTooltipUsesSafeNamesAndHidesBothAddresses() {
+        var gate = new AddressBookStore.MapGate("internal", 1, 1, "NETWORK000000001",
+                "LOCAL00000000001", "Atlantis", "Saved LOCAL00000000001");
+        assertEquals("Atlantis", StargateMapProvider.streamerTooltip(gate, "Unnamed gate"));
+        var unnamed = new AddressBookStore.MapGate("internal", 1, 1, "NETWORK000000001",
+                "LOCAL00000000001", "NETWORK000000001", "");
+        assertEquals("Unnamed gate", StargateMapProvider.streamerTooltip(unnamed, "Unnamed gate"));
+    }
+
     @Test public void tooltipHandlesAbsentValuesAndUntrustedText() {
         var gate = new AddressBookStore.MapGate("id", 1, 1, null, "LOCAL", "<b>A\nB", "");
         assertEquals("network: —\nlocal: LOCAL\nalias: ‹b›A B\npersonal: —",

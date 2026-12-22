@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 
 import de.omegazirkel.risingworld.OZStargate;
 import de.omegazirkel.risingworld.stargate.network.GateNetworkClient;
@@ -19,6 +20,7 @@ import de.omegazirkel.risingworld.stargate.sector.LocalDialService;
 import de.omegazirkel.risingworld.stargate.sector.SectorAddress;
 import de.omegazirkel.risingworld.stargate.ui.StargateChat;
 import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
+import de.omegazirkel.risingworld.stargate.ui.GatePresentation;
 import de.omegazirkel.risingworld.tools.I18n;
 import net.risingworld.api.Server;
 import net.risingworld.api.World;
@@ -61,7 +63,8 @@ public final class DhdService {
     }
     static List<String> visibleAddresses(Session session) {
         return DhdAddressFilter.visible(session.addresses, session.aliases, session.personalNames,
-                session.localAddresses, session.showNetwork, session.search);
+                session.localAddresses, session.showNetwork, session.search,
+                !StargatePlayerPluginSettings.streamerMode(session.player));
     }
     private final DhdStore store;
     private final OZStargate plugin;
@@ -71,6 +74,7 @@ public final class DhdService {
     private final I18n i18n;
     private final Map<String, Selection> selections = new HashMap<>();
     private final Map<String, Session> sessions = new HashMap<>();
+    private final Map<String, Object> inputDialogs = new HashMap<>();
     private final Set<String> reopening = new java.util.HashSet<>();
     private BiPredicate<Player, String> modelValidator = (player, gateId) -> false;
     private DiscoveryService discovery;
@@ -279,9 +283,9 @@ public final class DhdService {
         close(session);
         plugin.executeDelayed(.1f, () -> {
             if (!player.isConnected()) return;
-            player.showInputMessageBox(i18n.get("tc.stargate.dhd.personal_name_title", player),
-                    i18n.get("tc.stargate.dhd.personal_name_prompt", player), current == null ? "" : current,
-                    answer -> plugin.enqueue(() -> {
+            showInputDialog(player, i18n.get("tc.stargate.dhd.personal_name_title", player),
+                    i18n.get("tc.stargate.dhd.personal_name_prompt", player), safePrefill(player, current),
+                    answer -> {
                         if (!player.isConnected() || answer == null) return;
                         try {
                             if (!gates.exists(source) || !nearSource(player, session)) { tell(player, "unavailable"); return; }
@@ -290,7 +294,7 @@ public final class DhdService {
                             addressBook.setPersonalName(player, selected, name);
                             plugin.executeDelayed(.1f, () -> { if (player.isConnected()) open(player, source, session.binding); });
                         } catch (SQLException ex) { databaseError(player, ex); }
-                    }));
+                    });
         });
     }
 
@@ -316,9 +320,11 @@ public final class DhdService {
         close(session);
         plugin.executeDelayed(.1f, () -> {
             if (!player.isConnected()) return;
-            player.showInputMessageBox(i18n.get("tc.stargate.dhd.search_title", player),
-                    i18n.get("tc.stargate.dhd.search_prompt", player), previous,
-                    answer -> plugin.enqueue(() -> {
+            String prompt = StargatePlayerPluginSettings.streamerMode(player)
+                    ? "tc.stargate.streamer.search_prompt" : "tc.stargate.dhd.search_prompt";
+            showInputDialog(player, i18n.get("tc.stargate.dhd.search_title", player),
+                    i18n.get(prompt, player), safePrefill(player, previous),
+                    answer -> {
                         if (!player.isConnected() || answer == null) return;
                         try {
                             if (!gates.exists(session.gateId) || !nearSource(player, session)) return;
@@ -331,7 +337,7 @@ public final class DhdService {
                             if (reopened.selected != null && !visibleAddresses(reopened).contains(reopened.selected)) reopened.selected = null;
                             reopened.overlay.update();
                         } catch (SQLException ex) { databaseError(player, ex); }
-                    }));
+                    });
         });
     }
 
@@ -364,15 +370,17 @@ public final class DhdService {
     }
 
     void manual(Session session) {
-        if (!valid(session)) return;
+        if (!valid(session) || StargatePlayerPluginSettings.streamerMode(session.player)) return;
         Player player = session.player;
         String source = session.gateId;
         close(session);
         plugin.executeDelayed(.1f, () -> {
             if (!player.isConnected()) return;
-            player.showInputMessageBox(i18n.get("tc.stargate.dhd.manual_title", player),
-                    i18n.get("tc.stargate.dhd.manual_prompt", player), "", answer -> plugin.enqueue(() -> {
-                        if (!player.isConnected() || answer == null || answer.isBlank()) return;
+            if (StargatePlayerPluginSettings.streamerMode(player)) return;
+            showInputDialog(player, i18n.get("tc.stargate.dhd.manual_title", player),
+                    i18n.get("tc.stargate.dhd.manual_prompt", player), "", answer -> {
+                        if (!player.isConnected() || answer == null || answer.isBlank()
+                                || StargatePlayerPluginSettings.streamerMode(player)) return;
                         String target = answer.trim().toUpperCase(Locale.ROOT);
                         if (!target.matches("[A-Z0-9]{16}") || target.equals(network.localAddress(source))
                                 || target.equals(network.globalAddress(source))) {
@@ -382,7 +390,7 @@ public final class DhdService {
                             if (!gates.exists(source) || !nearSource(player, session)) { player.sendTextMessage(i18n.get("tc.stargate.dhd.unavailable", player)); return; }
                             dialAddress(player, source, target);
                         } catch (SQLException ex) { databaseError(player, ex); }
-                    }));
+                    });
         });
     }
 
@@ -394,9 +402,9 @@ public final class DhdService {
         close(session);
         plugin.executeDelayed(.1f, () -> {
             if (!player.isConnected()) return;
-            player.showInputMessageBox(i18n.get("tc.stargate.dhd.alias_title", player),
-                    i18n.get("tc.stargate.dhd.alias_prompt", player), current == null ? "" : current,
-                    answer -> plugin.enqueue(() -> {
+            showInputDialog(player, i18n.get("tc.stargate.dhd.alias_title", player),
+                    i18n.get("tc.stargate.dhd.alias_prompt", player), safePrefill(player, current),
+                    answer -> {
                         if (!player.isConnected() || answer == null) return;
                         try {
                             if (!gates.exists(source) || !nearSource(player, session)) {
@@ -407,7 +415,7 @@ public final class DhdService {
                                 if (player.isConnected()) open(player, source, session.binding);
                             });
                         } catch (SQLException ex) { databaseError(player, ex); }
-                    }));
+                    });
         });
     }
 
@@ -477,6 +485,37 @@ public final class DhdService {
         } catch (SQLException ex) { databaseError(player, ex); }
     }
 
+    private static String safePrefill(Player player, String value) {
+        if (value == null || (StargatePlayerPluginSettings.streamerMode(player) && !GatePresentation.safeName(value)))
+            return "";
+        return value;
+    }
+
+    private void showInputDialog(Player player, String title, String prompt, String value, Consumer<String> onAnswer) {
+        String uid = player.getUID();
+        Object dialog = new Object();
+        inputDialogs.put(uid, dialog);
+        try {
+            player.showInputMessageBox(title, prompt, value, answer -> plugin.enqueue(() -> {
+                if (inputDialogs.remove(uid, dialog)) onAnswer.accept(answer);
+            }));
+        } catch (RuntimeException failure) {
+            inputDialogs.remove(uid, dialog);
+            throw failure;
+        }
+    }
+
+    public void streamerModeChanged(Player player) {
+        if (inputDialogs.remove(player.getUID()) != null && player.isConnected()) {
+            player.closeAllActiveUIWindows();
+        }
+        Session session = sessions.get(player.getUID());
+        if (session == null) return;
+        session.search = "";
+        session.page = 0;
+        session.overlay.update();
+    }
+
     public void addressesChanged() {
         for (Session session : new java.util.ArrayList<>(sessions.values())) refresh(session);
     }
@@ -513,13 +552,13 @@ public final class DhdService {
 
     public void disconnect(Player player) {
         String uid = player.getUID();
-        sessions.remove(uid); selections.remove(uid); reopening.remove(uid);
+        sessions.remove(uid); selections.remove(uid); reopening.remove(uid); inputDialogs.remove(uid);
         if (discovery != null) discovery.disconnect(player.getUID());
     }
 
     public void close() {
         for (Session session : new ArrayList<>(sessions.values())) close(session);
-        selections.clear(); reopening.clear(); network.setStateObserver(() -> { });
+        selections.clear(); reopening.clear(); inputDialogs.clear(); network.setStateObserver(() -> { });
     }
 
     private static boolean matches(DhdStore.Binding binding, ObjectElement object) {

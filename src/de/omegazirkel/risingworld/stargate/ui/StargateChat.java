@@ -1,6 +1,7 @@
 package de.omegazirkel.risingworld.stargate.ui;
 
 import java.sql.SQLException;
+import java.util.function.BiFunction;
 
 import de.omegazirkel.risingworld.OZStargate;
 import de.omegazirkel.risingworld.OZTools;
@@ -26,7 +27,8 @@ public final class StargateChat {
         if (debugEnabled(player) && player.isConnected()) player.sendTextMessage(message);
     }
 
-    public static void incoming(String gateId, LocalSectorStore sectors, I18n i18n) {
+    public static void incoming(String gateId, LocalSectorStore sectors, I18n i18n,
+            BiFunction<Player, String, String> gateLabel) {
         try {
             SectorAddress gateSector = sectors.addressOf(gateId);
             if (gateSector == null) return;
@@ -35,7 +37,7 @@ public final class StargateChat {
                 if (player.isConnected() && playerSector != null
                         && gateSector.x() == playerSector.x && gateSector.z() == playerSector.y) {
                     player.sendTextMessage(i18n.get("tc.stargate.network.incoming", player)
-                            .replace("PH_GATE", gateId));
+                            .replace("PH_GATE", gateLabel.apply(player, gateId)));
                 }
             }
         } catch (SQLException ex) {

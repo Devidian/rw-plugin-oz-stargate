@@ -176,6 +176,7 @@ public final class StargatePluginRuntime {
         transfers.setArrivalSoundObserver(visuals::arrived);
         transfers.setArrivalPlayerSoundObserver(visuals::arrivedPlayer);
         firstArrival = new FirstArrivalService(plugin, settings, firstArrivalStore, gates, network, transfers, horizons, visuals, travelScreen);
+        transfers.setInitialSpawn(firstArrival::transferred);
         addressBook.setDiscoveryAllowed(uid -> !firstArrival.inProgress(uid) && !transfers.hasActive(uid));
         network.setGateDeletedObserver(id -> { addressBook.removed(id); localDial.gateDeleted(id); horizons.gateDeleted(id); visuals.gateDeleted(id); dhdModels.gateDeleted(id); });
         GatePlacementService placement = new GatePlacementService(plugin, gates, localSectors, visualStore, horizonStore,
@@ -216,7 +217,7 @@ public final class StargatePluginRuntime {
         PluginMenuManager.registerPluginMenu(new MenuItem(pluginName, "oz-stargate", "OZ Stargate",
                 (Player player) -> gui.openMainMenu(player)));
         StargatePlayerPluginSettings playerSettings = new StargatePlayerPluginSettings(pluginName,
-                plugin.getDescription("version"));
+                plugin.getDescription("version"), this::streamerModeChanged);
         PluginShortcutVisibility.register(pluginName, playerSettings::shortcutVisible);
         InventoryOverlayButtons.registerButton(pluginName, i18n.get("tc.stargate.menu.open"), "oz-stargate",
                 event -> gui.openMainMenu(event.getPlayer()));
@@ -244,7 +245,14 @@ public final class StargatePluginRuntime {
         } catch (LinkageError | RuntimeException unavailable) {
             OZStargate.logger().warn("Optional Stargate map unavailable " + unavailable);
         }
+        OZStargate.logger().info("First arrival, loading screen and per-player streamer settings registered");
         OZStargate.logger().info("✅ " + plugin.getName() + " Plugin is enabled version:" + version);
+    }
+
+    private void streamerModeChanged(Player player) {
+        gui.dismissDeletePrompt(player);
+        dhd.streamerModeChanged(player);
+        if (mapLayers != null) StargateMapProvider.invalidate(mapLayers);
     }
 
     public void disable() {

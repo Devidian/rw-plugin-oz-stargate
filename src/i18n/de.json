@@ -34,6 +34,7 @@
       "title": "Plugin Einstellungen für PH_PLUGIN_NAME",
       "debug_messages": "Debug-Meldungen im Chat anzeigen",
       "audio_enabled": "Stargate-Sounds abspielen",
+      "streamer_mode": "Streamer-Modus",
       "travel_screen": {
         "label": "Reisebildschirm",
         "video": "Video",
@@ -186,6 +187,11 @@
       }
     },
     "stargate": {
+      "streamer": {
+        "unnamed": "Unbenanntes Tor",
+        "search_prompt": "Suche nach Alias oder persönlichem Namen. Leer lassen, um die Suche zurückzusetzen.",
+        "address_hidden": "Die Adresseingabe ist im Streamer-Modus nicht verfügbar."
+      },
       "menu": {
         "info": "Info / Status",
         "open": "Stargate öffnen",

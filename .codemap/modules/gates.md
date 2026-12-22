@@ -7,6 +7,8 @@ Own local sector gate placement, discovery, addressing and dialing. The entry ga
 
 ## Source and tests
 
+- [FirstArrivalService](../../src/de/omegazirkel/risingworld/stargate/arrival/FirstArrivalService.java) selects the initial gate on connect and checks placement at spawn. Incoming defaults are tied to the first transfer ID. [Tests](../../src-test/de/omegazirkel/risingworld/stargate/arrival/FirstArrivalServiceTest.java) cover priority and interrupted transfers.
+
 - [`DiscoveryService`](../../src/de/omegazirkel/risingworld/stargate/discovery/DiscoveryService.java) — discovery workflow. Candidate scans and reuse respect the active Rising World sector limit.
 - [`GatePlacementService`](../../src/de/omegazirkel/risingworld/stargate/sector/GatePlacementService.java) — gate placement.
 - [`LocalDialService`](../../src/de/omegazirkel/risingworld/stargate/sector/LocalDialService.java) — local dialing.

@@ -122,6 +122,11 @@ public final class AddressBookService implements AutoCloseable {
         catch (SQLException ex) { error(ex); return null; }
     }
 
+    public String aliasByGateId(String gateId) {
+        try { return store.alias(code(), gateId); }
+        catch (SQLException ex) { error(ex); return null; }
+    }
+
     public boolean migrateLocalGates(String fromCode, String toCode) {
         try { store.migrateLocalGates(fromCode, toCode, gates.ids()); changed.run(); return true; }
         catch (SQLException ex) { error(ex); return false; }
@@ -218,7 +223,7 @@ public final class AddressBookService implements AutoCloseable {
         if (closed || player == null || !player.isConnected() || code == null || code.isBlank()) return;
         try {
             if (store.learn(code, player.getUID(), gateId)) {
-                player.sendTextMessage(i18n.get("tc.stargate.addressbook.discovered", player).replace("PH_GATE", gateId));
+                player.sendTextMessage(i18n.get("tc.stargate.addressbook.discovered", player).replace("PH_GATE", network.gateLabel(player, gateId)));
                 changed.run();
             }
             sync(player);

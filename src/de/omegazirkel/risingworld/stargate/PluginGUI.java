@@ -2,6 +2,8 @@ package de.omegazirkel.risingworld.stargate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 import de.omegazirkel.risingworld.tools.ui.AssetManager;
 import de.omegazirkel.risingworld.tools.ui.MenuItem;
@@ -18,6 +20,16 @@ public class PluginGUI {
     private static PluginGUI instance = null;
     private String pluginName;
     private GatePlacementService placement;
+    private final Map<String, Object> deletePrompts = new HashMap<>();
+
+    public void dismissDeletePrompt(Player player) {
+        if (deletePrompts.remove(player.getUID()) != null && player.isConnected())
+            player.closeAllActiveUIWindows();
+    }
+
+    public void disconnect(Player player) {
+        deletePrompts.remove(player.getUID());
+    }
 
     private PluginGUI() {
 
@@ -70,10 +82,15 @@ public class PluginGUI {
                     player.hideRadialMenu(true);
                     String id = placement.gateHere(player);
                     if (id == null) return;
+                    Object prompt = new Object();
+                    deletePrompts.put(player.getUID(), prompt);
                     player.showMessageBox(MessageBoxButtons.Yes_No,
                             i18n.get("tc.stargate.menu.delete_confirm_title", player),
-                            i18n.get("tc.stargate.menu.delete_confirm_body", player).replace("PH_GATE", id),
-                            0, answer -> { if (answer == 0) placement.removeGate(player, id); });
+                            i18n.get("tc.stargate.menu.delete_confirm_body", player).replace("PH_GATE", placement.gateLabel(player, id)),
+                            0, answer -> {
+                                if (deletePrompts.remove(player.getUID(), prompt) && answer == 0)
+                                    placement.removeGate(player, id);
+                            });
                 }));
             }
         }

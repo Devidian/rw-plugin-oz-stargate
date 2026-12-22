@@ -12,6 +12,7 @@ import de.omegazirkel.risingworld.stargate.addressbook.AddressBookService;
 import de.omegazirkel.risingworld.stargate.audio.GateAudioTiming;
 import de.omegazirkel.risingworld.stargate.network.LocalGateStore;
 import de.omegazirkel.risingworld.stargate.ui.StargateChat;
+import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
 import de.omegazirkel.risingworld.tools.I18n;
 import net.risingworld.api.objects.Player;
 
@@ -97,8 +98,10 @@ public final class LocalDialService {
         List<Destination> result = new ArrayList<>();
         for (LocalSectorStore.Entry entry : sectors.all()) {
             if (!entry.gateId().equals(sourceGateId) && entry.address().isAccessible())
-                result.add(new Destination(i18n.get("tc.stargate.sector.address", player)
-                        .replace("PH_SECTOR", entry.address().toString()), entry.gateId()));
+                result.add(new Destination(StargatePlayerPluginSettings.streamerMode(player)
+                        ? network.gateLabel(player, entry.gateId())
+                        : i18n.get("tc.stargate.sector.address", player)
+                                .replace("PH_SECTOR", entry.address().toString()), entry.gateId()));
         }
         return List.copyOf(result);
     }
@@ -227,7 +230,7 @@ public final class LocalDialService {
                 }
                 network.refreshViews();
                 if (connection.open) {
-                    StargateChat.incoming(connection.target, sectors, i18n);
+                    StargateChat.incoming(connection.target, sectors, i18n, network::gateLabel);
                     if (addressBook != null && connection.playerUid != null)
                         addressBook.discover(net.risingworld.api.Server.getPlayerByUID(connection.playerUid), connection.target);
                 }

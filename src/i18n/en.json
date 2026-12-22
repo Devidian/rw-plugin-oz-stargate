@@ -34,6 +34,7 @@
       "title": "Plugin Settings for PH_PLUGIN_NAME",
       "debug_messages": "Show debug messages in chat",
       "audio_enabled": "Play Stargate sounds",
+      "streamer_mode": "Streamer Mode",
       "travel_screen": {
         "label": "Travel screen",
         "video": "Video",
@@ -186,6 +187,11 @@
       }
     },
     "stargate": {
+      "streamer": {
+        "unnamed": "Unnamed gate",
+        "search_prompt": "Search by alias or personal name. Leave empty to clear the search.",
+        "address_hidden": "Address entry is unavailable in Streamer Mode."
+      },
       "menu": {
         "info": "Info / Status",
         "open": "Open Stargate",

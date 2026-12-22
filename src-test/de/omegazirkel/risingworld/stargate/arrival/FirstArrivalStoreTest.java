@@ -10,20 +10,22 @@ import java.sql.DriverManager;
 import org.junit.Test;
 
 public class FirstArrivalStoreTest {
-    @Test public void transferDoesNotConsumeFirstRegularVisit() throws Exception {
+    @Test public void onlyTheOriginalIncomingTransferMayInitializeTheDefault() throws Exception {
         try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             FirstArrivalStore visits = new FirstArrivalStore(db);
             visits.initialize();
             assertNull(visits.visit("new"));
-            visits.pending("new", false);
-            assertEquals("PENDING", visits.visit("new").state());
+            visits.pendingTransfer("new", "first");
+            visits.pendingTransfer("new", "later");
+            FirstArrivalStore reopened = new FirstArrivalStore(db);
+            assertTrue(reopened.visit("new").awaiting("first"));
+            assertFalse(reopened.visit("new").awaiting("later"));
             visits.arm("new", true);
-            assertEquals("ARRIVING", visits.visit("new").state());
-            assertTrue(visits.visit("new").wasInvisible());
-            visits.arm("new", false);
-            assertTrue(visits.visit("new").wasInvisible());
+            assertTrue(visits.visit("new").awaiting("first"));
             visits.done("new");
             assertEquals("DONE", visits.visit("new").state());
+            visits.pendingTransfer("new", "later");
+            assertFalse(visits.visit("new").awaiting("first"));
             visits.arm("new", false);
             assertEquals("DONE", visits.visit("new").state());
         }

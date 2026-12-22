@@ -6,9 +6,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
-/** Tracks the first regular visit separately from Stargate transfers. */
+/** Tracks the native first visit and binds interrupted incoming arrivals to their original transfer. */
 public final class FirstArrivalStore {
-    public record Visit(String state, boolean wasInvisible) { }
+    public record Visit(String state, boolean wasInvisible) {
+        public boolean awaiting(String transferId) {
+            return state.equals("TRANSFER:" + transferId);
+        }
+    }
 
     private final Connection db;
 
@@ -30,11 +34,11 @@ public final class FirstArrivalStore {
         }
     }
 
-    public synchronized void pending(String uid, boolean wasInvisible) throws SQLException {
+    public synchronized void pendingTransfer(String uid, String transferId) throws SQLException {
         try (PreparedStatement statement = db.prepareStatement(
-                "INSERT OR IGNORE INTO stargate_first_visits(player_uid,state,was_invisible) VALUES (?,'PENDING',?)")) {
+                "INSERT OR IGNORE INTO stargate_first_visits(player_uid,state,was_invisible) VALUES (?,?,0)")) {
             statement.setString(1, uid);
-            statement.setInt(2, wasInvisible ? 1 : 0);
+            statement.setString(2, "TRANSFER:" + transferId);
             statement.executeUpdate();
         }
     }

@@ -2,6 +2,7 @@ package de.omegazirkel.risingworld.stargate.dhd;
 
 import de.omegazirkel.risingworld.stargate.network.GateNetworkClient;
 import de.omegazirkel.risingworld.stargate.ui.StargatePlayerPluginSettings;
+import de.omegazirkel.risingworld.stargate.ui.GatePresentation;
 import de.omegazirkel.risingworld.tools.I18n;
 import de.omegazirkel.risingworld.tools.ui.AdvancedButton;
 import de.omegazirkel.risingworld.tools.ui.AdvancedButtonFactory;
@@ -25,6 +26,7 @@ final class DhdOverlay extends BasePluginOverlay {
     private final DhdService service;
     private final GateNetworkClient network;
     private final I18n i18n;
+    private final UILabel title;
     private final UILabel status;
     private final UILabel selection;
     private final UILabel pageLabel;
@@ -52,6 +54,8 @@ final class DhdOverlay extends BasePluginOverlay {
         super(session.player, player -> { });
         this.session = session; this.service = service; this.network = network; this.i18n = i18n;
         rebuild();
+        // BasePluginOverlay adds the header title before its other controls.
+        title = (UILabel) panel.getChilds().getFirst();
         status = label(16, 12, 18);
         status.style.width.set(53, Unit.Percent);
         selection = label(16, 42, 14);
@@ -154,6 +158,8 @@ final class DhdOverlay extends BasePluginOverlay {
     private String text(String key) { return i18n.get("tc.stargate.dhd." + key, uiPlayer); }
     @Override protected String titleText() {
         String alias = network.gateAlias(session.gateId);
+        if (StargatePlayerPluginSettings.streamerMode(session.player))
+            return text("title").replace("PH_GATE", GatePresentation.label(i18n, session.player, null, alias));
         String gate = network.localAddress(session.gateId);
         String global = network.globalAddress(session.gateId);
         if (global != null) gate += " / " + global;
@@ -200,10 +206,13 @@ final class DhdOverlay extends BasePluginOverlay {
         GateNetworkClient.GateView view = network.gateView(session.gateId);
         String state = !view.ready() ? "offline" : view.state().equals("OPEN")
                 ? (view.direction().equals("INCOMING") ? "open_incoming" : "open_outgoing") : view.state().toLowerCase(java.util.Locale.ROOT);
-        status.setText(text("state_" + state) + (view.peerGateId().isEmpty() ? "" : " · " + view.peerGateId()));
+        title.setText(titleText());
+        boolean streamer = StargatePlayerPluginSettings.streamerMode(session.player);
+        status.setText(text("state_" + state) + (view.peerGateId().isEmpty() ? ""
+                : " · " + network.gateLabel(session.player, view.peerGateId())));
         selection.setText(session.loading ? text("loading") : session.failed ? text("load_failed")
                 : visible.isEmpty() ? text("empty") : session.selected == null ? text("choose")
-                : text("selected").replace("PH_GATE", session.selected));
+                : text("selected").replace("PH_GATE", streamer ? streamerLabel(session.selected) : session.selected));
         for (int i = 0; i < chevrons.length; i++) {
             boolean lit = view.ready() && (view.state().equals("OPEN") || i < view.chevrons());
             chevrons[i].setBackgroundColor(lit ? 0xBD8E36FF : 0x252525FF);
@@ -221,14 +230,7 @@ final class DhdOverlay extends BasePluginOverlay {
                 rowFrames[i].setBorderColor(session.restrictedAddresses.contains(address) ? RESTRICTED_BORDER
                         : session.sharedOnly.contains(address) ? SHARED_BORDER
                         : session.localAddresses.contains(address) ? LOCAL_BORDER : REMOTE_BORDER);
-                String mode = StargatePlayerPluginSettings.addressMode(session.player);
-                String personal = session.personalNames.get(address);
-                String label = mode.equals(StargatePlayerPluginSettings.ADDRESS_OWN) && personal != null
-                        ? personal : (mode.equals(StargatePlayerPluginSettings.ADDRESS_ALIASES)
-                        || mode.equals(StargatePlayerPluginSettings.ADDRESS_OWN)) && alias != null
-                        ? alias : network.displayAddress(address, mode.equals(StargatePlayerPluginSettings.ADDRESS_OWN)
-                                ? StargatePlayerPluginSettings.ADDRESS_NETWORK : mode);
-                label = label.substring(0, Math.min(24, label.length()));
+                String label = streamer ? streamerLabel(address) : truncate(normalLabel(address, alias), 24);
                 if (service.isEntryAddress(address)) label = "★ " + label;
                 rows[i].setText(address.equals(session.selected) ? "▸ " + label : label);
             }
@@ -245,7 +247,8 @@ final class DhdOverlay extends BasePluginOverlay {
                 ? session.showNetwork ? AdvancedBaseButton.State.EXTRA_1 : AdvancedBaseButton.State.DEFAULT
                 : AdvancedBaseButton.State.DISABLED);
         search.setState(session.search.isBlank() ? AdvancedBaseButton.State.DEFAULT : AdvancedBaseButton.State.EXTRA_1);
-        available(manual, !session.loading && view.ready() && view.state().equals("IDLE"));
+        manual.setTextTooltip(streamer ? i18n.get("tc.stargate.streamer.address_hidden", uiPlayer) : "");
+        available(manual, !streamer && !session.loading && view.ready() && view.state().equals("IDLE"));
         available(dial, !session.loading && view.ready() && view.state().equals("IDLE") && session.selected != null
                 && !session.restrictedAddresses.contains(session.selected));
         updateDiscovery(view);
@@ -264,6 +267,25 @@ final class DhdOverlay extends BasePluginOverlay {
         startGate.setState(!session.player.isAdmin() || session.loading ? AdvancedBaseButton.State.DISABLED
                 : session.startGate ? AdvancedBaseButton.State.EXTRA_1 : AdvancedBaseButton.State.DEFAULT);
         startGate.setTextTooltip(text(session.startGate ? "tooltip_start_gate_disable" : "tooltip_start_gate_enable"));
+    }
+
+    private String normalLabel(String address, String alias) {
+        String mode = StargatePlayerPluginSettings.addressMode(session.player);
+        String personal = session.personalNames.get(address);
+        boolean own = mode.equals(StargatePlayerPluginSettings.ADDRESS_OWN);
+        if (own && personal != null) return personal;
+        if ((own || mode.equals(StargatePlayerPluginSettings.ADDRESS_ALIASES)) && alias != null) return alias;
+        return network.displayAddress(address, own ? StargatePlayerPluginSettings.ADDRESS_NETWORK : mode);
+    }
+
+    private String streamerLabel(String address) {
+        String number = (session.addresses.indexOf(address) + 1) + " · ";
+        return number + truncate(GatePresentation.label(i18n, session.player,
+                session.personalNames.get(address), session.aliases.get(address)), 24 - number.length());
+    }
+
+    private static String truncate(String value, int limit) {
+        return value.substring(0, Math.min(limit, value.length()));
     }
 
     void updateDiscovery() { updateDiscovery(network.gateView(session.gateId)); }

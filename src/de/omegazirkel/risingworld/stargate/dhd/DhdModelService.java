@@ -368,7 +368,7 @@ public final class DhdModelService implements AutoCloseable {
     }
 
     private void tell(Player player, String key, String gateId) {
-        StargateChat.debug(player, i18n.get("tc.stargate.dhd_model." + key, player).replace("PH_GATE", gateId));
+        StargateChat.debug(player, i18n.get("tc.stargate.dhd_model." + key, player).replace("PH_GATE", network.gateLabel(player, gateId)));
     }
 
     private static double distanceSquared(Vector3f a, Vector3f b) {

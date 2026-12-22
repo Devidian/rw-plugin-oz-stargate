@@ -184,6 +184,7 @@ public final class StargatePlayerEventHandler {
     public void onPlayerObjectInteraction(PlayerObjectInteractionEvent event) { dhd.interact(event); }
     public void onPlayerGameObjectInteraction(PlayerGameObjectInteractionEvent event) { dhdModels.interact(event); }
     public void onPlayerDisconnect(PlayerDisconnectEvent event) {
+        gui.disconnect(event.getPlayer());
         videoProbe.stop(event.getPlayer());
         firstArrival.disconnect(event.getPlayer());
         addressBook.disconnect(event.getPlayer());
@@ -209,6 +210,7 @@ public final class StargatePlayerEventHandler {
     public void onPlayerChangePosition(PlayerChangePositionEvent event) { horizons.move(event); }
 
     public void onPlayerSpawn(PlayerSpawnEvent event) {
+        travelScreen.removeLoading(event.getPlayer());
         horizons.reset(event.getPlayer());
         horizons.onSpawn(event.getPlayer());
         transfers.onSpawn(event.getPlayer());
@@ -227,6 +229,8 @@ public final class StargatePlayerEventHandler {
     }
 
     public void onPlayerConnect(PlayerConnectEvent event) {
+        travelScreen.removeLoading(event.getPlayer());
+        if (event.isCancelled()) return;
         transfers.onConnect(event.getPlayer());
         firstArrival.connect(event);
         network.updatePlayer(event.getPlayer());

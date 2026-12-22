@@ -170,7 +170,9 @@ public final class DiscoveryService implements AutoCloseable {
     private void tell(Player player, String key, String value) {
         if (player == null || !player.isConnected()) return;
         String message = i18n.get("tc.stargate.discovery." + key, player);
-        if (value != null) message = message.replace(key.equals("found") ? "PH_GATE" : "PH_SECONDS", value);
+        if (value != null) message = key.equals("found")
+                ? message.replace("PH_GATE", network.gateLabel(player, value))
+                : message.replace("PH_SECONDS", value);
         player.sendTextMessage(message);
     }
 

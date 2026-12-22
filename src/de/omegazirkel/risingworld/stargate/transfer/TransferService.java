@@ -48,6 +48,16 @@ public final class TransferService {
     private java.util.function.BiConsumer<Player, String> arrivalSoundObserver = (player, gateId) -> { };
     private java.util.function.BiConsumer<Player, String> arrivalPlayerSoundObserver = (player, gateId) -> { };
     private TravelScreenService travelScreen;
+    @FunctionalInterface
+    public interface InitialSpawn {
+        void apply(Player player, String transferId, LocalGateStore.Gate gate);
+    }
+    private InitialSpawn initialSpawn = (player, id, gate) -> { };
+
+    public void setInitialSpawn(InitialSpawn observer) {
+        initialSpawn = observer;
+    }
+
     private de.omegazirkel.risingworld.stargate.DiscordEvents discordEvents;
     public void setDiscordEvents(de.omegazirkel.risingworld.stargate.DiscordEvents events) { discordEvents = events; }
 
@@ -410,7 +420,6 @@ public final class TransferService {
             }
             JsonObject incoming = data(transfer);
             player.setInvisible(true);
-            showIncomingScreen(player, transfer, incoming);
             if (transfer.state().equals("APPLYING")) {
                 if (matches(player, incoming)) {
                     store.markArrivalPending(transfer.uid(), id);
@@ -453,7 +462,6 @@ public final class TransferService {
             for (Transfer transfer : store.forPlayer(player.getUID())) {
                 if (transfer.direction().equals("IN") && (transfer.state().equals("PREPARED") || transfer.state().equals("APPLYING"))) {
                     player.setInvisible(true);
-                    showIncomingScreen(player, transfer, data(transfer));
                     claim(player, transfer.id()); return;
                 }
             }
@@ -482,27 +490,25 @@ public final class TransferService {
 
     public void onConnect(Player player) {
         try {
-            if (store.pendingArrival(player.getUID()) != null) {
-                player.setInvisible(true);
-                return;
-            }
-            for (Transfer transfer : store.forPlayer(player.getUID())) {
-                if (transfer.direction().equals("IN") && (transfer.state().equals("PREPARED")
-                        || transfer.state().equals("APPLYING"))) {
-                    player.setInvisible(true);
-                    return;
-                }
-            }
-        } catch (SQLException ex) { log("Cannot inspect incoming transfer on connect", ex); }
+            Transfer incoming = incomingTransfer(player.getUID());
+            if (incoming == null) return;
+            player.setInvisible(true);
+            if (travelScreen != null) travelScreen.showLoading(player, incomingTravelScreenMode(data(incoming)));
+        } catch (SQLException | RuntimeException ex) { log("Cannot inspect incoming transfer on connect", ex); }
     }
 
-    public boolean hasIncoming(String uid) throws SQLException {
-        if (store.pendingArrival(uid) != null) return true;
+    private Transfer incomingTransfer(String uid) throws SQLException {
         for (Transfer transfer : store.forPlayer(uid)) {
             if (transfer.direction().equals("IN") && (transfer.state().equals("PREPARED")
-                    || transfer.state().equals("APPLYING"))) return true;
+                    || transfer.state().equals("APPLYING"))) return transfer;
         }
-        return false;
+        String id = store.pendingArrival(uid);
+        return id == null ? null : store.byId(id);
+    }
+
+    public String incomingId(String uid) throws SQLException {
+        Transfer incoming = incomingTransfer(uid);
+        return incoming == null ? null : incoming.id();
     }
 
     public void error(String id, String reason) {
@@ -606,6 +612,7 @@ public final class TransferService {
         player.setRotation(gate.rotation());
         // Keep the arriving player hidden after the final position update.
         player.setInvisible(true);
+        initialSpawn.apply(player, transfer.id(), gate);
         arrivalObserver.accept(player);
         Server.savePlayers();
     }
@@ -616,19 +623,11 @@ public final class TransferService {
     }
 
     private void finishVisibleArrival(Player player, Transfer transfer, JsonObject incoming) {
-        if (travelScreen == null) {
-            restoreVisibility(player, incoming);
-            arrivalPlayerSoundObserver.accept(player, transfer.gateId());
-            clearPendingArrival(transfer);
-            return;
-        }
-        long startedAt = showIncomingScreen(player, transfer, incoming);
-        travelScreen.finishArrival(player, startedAt, () -> {
-            restoreVisibility(player, incoming);
-            if (player.isConnected()) arrivalPlayerSoundObserver.accept(player, transfer.gateId());
-            clearPendingArrival(transfer);
-            Server.savePlayers();
-        });
+        if (travelScreen != null) travelScreen.removeLoading(player);
+        restoreVisibility(player, incoming);
+        if (player.isConnected()) arrivalPlayerSoundObserver.accept(player, transfer.gateId());
+        clearPendingArrival(transfer);
+        Server.savePlayers();
     }
 
     private void clearPendingArrival(Transfer transfer) {
@@ -637,19 +636,6 @@ public final class TransferService {
             store.clearArrivalScreen(transfer.uid(), transfer.id());
         }
         catch (SQLException ex) { log("Cannot clear completed arrival", ex); }
-    }
-
-    private long showIncomingScreen(Player player, Transfer transfer, JsonObject incoming) {
-        TravelScreenMode mode = incomingTravelScreenMode(incoming);
-        if (travelScreen == null || !mode.visible()) return 0;
-        try {
-            long startedAt = store.arrivalScreenStart(transfer.uid(), transfer.id(), System.currentTimeMillis());
-            travelScreen.show(player, startedAt, mode);
-            return startedAt;
-        } catch (SQLException ex) {
-            log("Cannot start incoming travel screen", ex);
-            return 0;
-        }
     }
 
     static TravelScreenMode incomingTravelScreenMode(JsonObject incoming) {
@@ -732,6 +718,7 @@ public final class TransferService {
     private void tell(Player player, String key, String variable, String value) {
         if (player == null) return;
         String message = i18n.get("tc.stargate.network." + key, player);
+        if ("PH_GATE".equals(variable)) value = network.gateLabel(player, value);
         if (variable != null) message = message.replace(variable, value);
         if (key.equals("warp_manual")) player.kick(message);
         else StargateChat.debug(player, message);
