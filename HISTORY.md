@@ -1,7 +1,12 @@
 # History
 
-## Unreleased
-Show only gates in your own address book on the optional OZ Map layer, with both addresses, alias and personal name.
+## [0.13.0] - 2026-12-22
+
+OZ Map shows only local gates from your own address book. Hover to see the network and local addresses, alias and personal name. Streamer mode masks addresses and disables manual address entry.
+
+First arrivals can set the personal default spawn at a gate exit. Fullscreen loading media are available for first entry and incoming transfers. Existing bed spawns and the world spawn are preserved.
+
+Requires Rising World 0.9.4.5 and OZ Tools 0.42.0 or later. OZ Map is optional.
 
 ## [0.12.3] - 2026-12-18
 

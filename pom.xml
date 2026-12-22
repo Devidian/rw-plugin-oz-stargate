@@ -8,7 +8,7 @@
 
     <groupId>com.github.devidian</groupId>
     <artifactId>rw-plugin-oz-stargate</artifactId>
-    <version>0.12.3</version>
+    <version>0.13.0</version>
 
     <name>OZStargate</name>
     <description>Cross-server Stargate transport</description>
@@ -40,7 +40,7 @@
         <dependency>
             <groupId>com.github.devidian</groupId>
             <artifactId>rw-plugin-oz-tools</artifactId>
-            <version>0.41.0</version>
+            <version>0.42.0</version>
             <scope>provided</scope>
         </dependency>
 
