@@ -123,6 +123,10 @@
       "arrival": {
         "label": "Ankunft neuer Spieler",
         "desc": "Torwahl beim ersten Betreten dieses Servers.",
+        "spawnatstargates": {
+          "label": "Neue Spieler an Stargates spawnen",
+          "desc": "Ausgeschaltet übernimmt Rising World den Erstspawn ohne Stargate-Ladevideo. Stargate-Reisen bleiben verfügbar."
+        },
         "randomgate": {
           "label": "Zufällige Stargate-Ankunft",
           "desc": "Wenn ausgeschaltet, erscheinen neue Spieler nur an Startgates. Das Tor in Sektor 0,0 bleibt Fallback."

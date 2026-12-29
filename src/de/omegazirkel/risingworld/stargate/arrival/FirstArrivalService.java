@@ -76,6 +76,7 @@ public final class FirstArrivalService {
                 store.done(uid);
                 return;
             }
+            if (!settings.spawnNewPlayersAtStargates) return;
             String gateId = selectGate();
             LocalGateStore.Gate gate = gateId == null ? null : gates.gate(gateId);
             if (gate == null) {

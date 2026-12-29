@@ -7,7 +7,7 @@ Own local sector gate placement, discovery, addressing and dialing. The entry ga
 
 ## Source and tests
 
-- [FirstArrivalService](../../src/de/omegazirkel/risingworld/stargate/arrival/FirstArrivalService.java) selects the initial gate on connect and checks placement at spawn. Incoming defaults are tied to the first transfer ID. [Tests](../../src-test/de/omegazirkel/risingworld/stargate/arrival/FirstArrivalServiceTest.java) cover priority and interrupted transfers.
+- [FirstArrivalService](../../src/de/omegazirkel/risingworld/stargate/arrival/FirstArrivalService.java) selects the initial gate on connect and checks placement at spawn. Turning off `arrival.spawnAtStargates` leaves ordinary new players to native spawn without the Stargate loading video. Incoming defaults are tied to the first transfer ID and handled independently of this setting. [Tests](../../src-test/de/omegazirkel/risingworld/stargate/arrival/FirstArrivalServiceTest.java) cover priority and interrupted transfers.
 
 - [`DiscoveryService`](../../src/de/omegazirkel/risingworld/stargate/discovery/DiscoveryService.java) — discovery workflow. Candidate scans and reuse respect the active Rising World sector limit.
 - [`GatePlacementService`](../../src/de/omegazirkel/risingworld/stargate/sector/GatePlacementService.java) — gate placement.

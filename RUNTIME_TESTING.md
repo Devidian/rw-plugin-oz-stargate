@@ -1,3 +1,10 @@
+# Development player test for the initial spawn setting
+
+1. With **Spawn new players at Stargates** enabled, join Development directly with a fresh character. With a valid arrival gate and the player's travel screen set to video, expect the Stargate loading video and the configured gate exit.
+2. Disable the setting and join directly with another fresh character. Expect a native initial spawn and no Stargate loading video. Reconnect with an existing player and verify their saved position and spawn point.
+3. Keep the setting disabled and travel through a local gate and, using a separately authorized test peer, through an incoming cross-server transfer. Expect the selected destination and usual travel presentation. For a character entering Development for the first time via transfer, also verify the transfer's default spawn point.
+4. After a coordinated plugin reload, reopen the settings and verify the toggle remains disabled. Repeat the direct first-join check with a fresh character. Restore the original setting after testing.
+
 # Development player test: inventory experiment
 
 1. On `rw-server-dev`, confirm the server log shows OZStargate enabled after plugin reload.

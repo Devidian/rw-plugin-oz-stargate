@@ -123,6 +123,10 @@
       "arrival": {
         "label": "New player arrival",
         "desc": "Gate choice when a player first joins this server.",
+        "spawnatstargates": {
+          "label": "Spawn new players at Stargates",
+          "desc": "When off, Rising World handles the initial spawn without the Stargate loading video. Stargate travel remains available."
+        },
         "randomgate": {
           "label": "Random Stargate arrival",
           "desc": "When off, new players arrive only at start gates. The gate in sector 0,0 remains the fallback."

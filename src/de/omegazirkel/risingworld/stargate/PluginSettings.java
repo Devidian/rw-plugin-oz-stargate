@@ -18,6 +18,7 @@ import de.omegazirkel.risingworld.tools.settings.SettingsFileEditor;
 import net.risingworld.api.World;
 
 public class PluginSettings {
+	private static final String SPAWN_AT_STARGATES = "arrival.spawnAtStargates";
 	private static PluginSettings instance = null;
 	public final de.omegazirkel.risingworld.tools.settings.EventLogSettings eventLogs =
 			new de.omegazirkel.risingworld.tools.settings.EventLogSettings(
@@ -49,6 +50,7 @@ public class PluginSettings {
 	public int discoveryRadiusSectors = 10;
 	public int discoveryCooldownMinutes = 5;
 	public boolean discoveryNoAdminCooldown = false;
+	public volatile boolean spawnNewPlayersAtStargates = true;
 	public boolean randomFirstArrival = true;
 	private Path audioDirectory;
 	private Path settingsFile;
@@ -122,6 +124,8 @@ public class PluginSettings {
 			discoveryCooldownMinutes = boundedInt(settings, defaults, "discovery.cooldownMinutes", 5, 0, 1440);
 			discoveryNoAdminCooldown = Boolean.parseBoolean(settings.getOrDefault("discovery.noAdminCooldown",
 					defaults.getOrDefault("discovery.noAdminCooldown", "false")));
+			spawnNewPlayersAtStargates = Boolean.parseBoolean(settings.getOrDefault(SPAWN_AT_STARGATES,
+					defaults.getOrDefault(SPAWN_AT_STARGATES, "true")));
 			randomFirstArrival = Boolean.parseBoolean(settings.getOrDefault("arrival.randomGate",
 					defaults.getOrDefault("arrival.randomGate", "true")));
 			logger().info(plugin.getName() + " Plugin settings loaded");
@@ -200,6 +204,10 @@ public class PluginSettings {
 				i18n.get("tc.stargate.discovery.settings.no_admin_cooldown_desc"), AdminSettingsType.BOOLEAN));
 		entries.add(AdminSettingsEntry.group("arrival", i18n.get("tc.stargate.arrival.settings.title"),
 				i18n.get("tc.stargate.arrival.settings.desc")));
+		entries.add(new AdminSettingsEntry(SPAWN_AT_STARGATES, i18n.get("tc.setting.arrival.spawnatstargates.label"),
+				i18n.get("tc.setting.arrival.spawnatstargates.desc"), Boolean.toString(spawnNewPlayersAtStargates),
+				defaultSettings.getOrDefault(SPAWN_AT_STARGATES, "true"), AdminSettingsType.BOOLEAN,
+				false, value -> SettingsFileEditor.writeValue(settingsFile, SPAWN_AT_STARGATES, value)));
 		entries.add(entry("arrival.randomGate", i18n.get("tc.stargate.arrival.settings.random"),
 				i18n.get("tc.stargate.arrival.settings.random_desc"), AdminSettingsType.BOOLEAN));
 		entries.addAll(eventLogs.entries(settingsFile));

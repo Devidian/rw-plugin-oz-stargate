@@ -14,7 +14,7 @@
   "network": { "enabled": false },
   "forbiddenActions": { "ChangeGameMode": true },
   "discovery": { "successPercent": 75, "radiusSectors": 10, "cooldownMinutes": 5, "noAdminCooldown": false },
-  "arrival": { "randomGate": true },
+  "arrival": { "spawnAtStargates": true, "randomGate": true },
   "travel": { "videoUrl": "", "bundledVideoEnabled": true, "videoPublicBaseUrl": "", "serverPassword": "" },
   "audio": { "theme": "silent", "volume": 70 }
 }

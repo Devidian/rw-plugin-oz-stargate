@@ -153,7 +153,7 @@ In the Stargate player settings, enable **Streamer Mode** to replace addresses w
 
 Automatic entry and incoming travel use the native loading screen with the selected video, image or off setting. Loading ends with the native spawn event, independently of clip duration. Local travel retains its HUD.
 
-Admin PluginSettings control Discovery cooldown in minutes (default 5), an admin cooldown exemption (off), and random first arrival (on). When random arrival is off, new ordinary visitors use marked start gates; the sector 0,0 gate is the fallback. Incoming cross-server travelers still arrive at their transfer destination. OZ Events can record external travel, internal travel, discoveries and network status. Status messages omit the network code. Reopen the settings after changing values to refresh displayed options.
+Admin PluginSettings control Discovery cooldown in minutes (default 5), an admin cooldown exemption (off), and first arrival. **Spawn new players at Stargates** is enabled by default. Turn it off to use the native initial spawn for ordinary new players without the Stargate loading video. With Stargate spawning enabled, turn off random arrival to use marked start gates, with the sector 0,0 gate as a fallback. Incoming cross-server travelers still arrive at their transfer destination. OZ Events can record external travel, internal travel, discoveries and network status. Status messages omit the network code. Reopen the settings after changing values to refresh displayed options.
 
 On a fresh installation with no gates, the plugin searches the sector of the
 server's global default spawn for one suitable site and creates a gate with a
