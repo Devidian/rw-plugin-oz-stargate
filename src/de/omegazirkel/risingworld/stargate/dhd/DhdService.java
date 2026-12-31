@@ -357,7 +357,7 @@ public final class DhdService {
     }
 
     boolean hasDiscoveryTargets(Session session) {
-        try { return discovery != null && discovery.hasAvailable(session.gateId); }
+        try { return discovery != null && discovery.hasAvailable(session.player, session.gateId); }
         catch (SQLException ex) {
             OZStargate.logger().warn("Cannot read Stargate discovery availability: " + ex.getMessage());
             return false;

@@ -1,5 +1,7 @@
 # OZ Stargate plan
 
+- [x] User tested and accepted NPC travel through local Stargates.
+- [ ] User will check the discovery fallback during regular play. See RUNTIME_TESTING.md.
 - [x] Optional map layer for personally known local gates. Accepted on Development.
 - [x] Use local gate addresses as the DHD fallback without Stargate consent.
 - [ ] Confirm the local DHD entries with a nonconsenting player on Development.

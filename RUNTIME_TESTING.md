@@ -18,6 +18,13 @@
 
 Record gameplay acceptance in the root active plan. A successful build or plugin reload alone does not prove inventory restoration.
 
+# Development player test: local animal passage and discovery fallback
+
+1. Open a local route between two aligned gates. Walk a wild animal, a tamed animal and an unmounted horse and another mobile NPC through the source. Check the same global IDs at the exit, with taming, ownership, equipment and persistent attributes intact. Confirm a single arrival per crossing. Test a rapid crossing and a path outside the ring.
+2. Ride the mount through the same gate with the travel video enabled and disabled. Confirm the player and the same mount arrive together, with the player still mounted. Check an ordinary player crossing, a closed gate and an incoming horizon.
+3. Use a player with two known local gates, one with an available discovery site. Verify that the depleted source offers no fallback. Set the regular success chance to zero and verify a failed roll at the other source awards no address.
+4. With all known local sources depleted, make another player's discovered local gates available, including one with remaining sites. With zero regular success chance, the DHD must award a gate with further sites. Repeat after reconnecting with the relay unavailable. Verify that a remote address, an inaccessible sector, a never-discovered gate and previously known addresses are excluded. Once only eligible depleted gates remain, the DHD may award one of those. With all eligible gates known, no further reward is available.
+
 # Development player test: gate discovery and dialing
 
 1. Confirm the relay responds on `wss://sgn.omega-zirkel.de/ws` and the plugin status shows connected on both Development and `rw-demo`.

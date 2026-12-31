@@ -18,6 +18,14 @@ Admins can use `/sg pack`, `/sg unpack`, and `/sg recover`. Packing serializes i
 
 ## Gate discovery (phase 2)
 
+The DHD uses the configured success chance while a regular local discovery site is available. If every known local source has run out of sites, the same action can reveal an accessible gate already discovered in this world by another player. The choice is random, with priority for gates that have further sites. The fallback skips the probability roll and keeps the normal cooldown. A failed roll never opens the fallback. Personal discoveries, visible local shares and the current source count as known. The local address book keeps discoveries available offline. Relay-only entries cannot establish prior discovery.
+
+### Local NPC travel
+
+An open local outgoing gate checks the movement reported by NpcEnterAreaEvent immediately. The exact aperture also applies to the last movement on exit. Nearby positions sampled every 100 ms cover movement inside the rectangular area of a rotated gate and missed events. The same guard prevents duplicate transfers from synchronous area callbacks and sampling. Living mobile NPCs, including unmounted horses, move in place. Ridden mounts remain entirely under the existing player travel workflow.
+
+PluginAPI 0.9.4.5 exposes void position and rotation setters. An unconfirmed move is logged and requires a fresh crossing before another attempt. A crossing with no native event and no sampled movement can be missed. The local workflow never creates or deletes an NPC.
+
 Admins can use `/sg registerGate` at their current position and `/sg unregisterGate <ID>`. All players can use `/sg gatelist` and `/sg dial <target ID> [source ID]`. The source ID is optional only when exactly one local gate exists. The relay owns globally visible gate IDs; world-local SQLite keeps coordinates and orientation. An established wormhole has a one-minute travel window.
 
 Remote gate transitions and their animation timestamps are tracked on the game server thread. Relay requests, transfer custody and local gate state keep their existing owners.

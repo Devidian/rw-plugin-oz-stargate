@@ -1,5 +1,9 @@
 # History
 
+## Unreleased
+
+- Detect animal crossings at open local wormholes and offer a guaranteed previously discovered address when all known local routes are exhausted and an eligible target exists.
+
 ## [0.14.0] - 2026-12-31
 
 Admins can turn off “Spawn new players at Stargates” under New Player Arrival. Rising World then handles initial spawns without the Stargate loading video.

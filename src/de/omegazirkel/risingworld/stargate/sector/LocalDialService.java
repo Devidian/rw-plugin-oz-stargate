@@ -140,6 +140,13 @@ public final class LocalDialService {
                 && connection.canTravel(System.currentTimeMillis()) ? connection.target : null;
     }
 
+    /** Only outgoing connections with an active local travel window need NPC sampling. */
+    public List<String> openSources() {
+        long now = System.currentTimeMillis();
+        return byGate.values().stream().filter(connection -> connection.canTravel(now))
+                .map(connection -> connection.source).distinct().toList();
+    }
+
     /** A relay incoming dial interrupts a still-outgoing local sequence. */
     public boolean acceptRemoteIncoming(String gateId) {
         Connection connection = byGate.get(gateId);
@@ -171,14 +178,20 @@ public final class LocalDialService {
         }
     }
 
+    public boolean canDiscoverFrom(String source) throws SQLException {
+        return !closed && accessible(source) && gates.exists(source) && !byGate.containsKey(source)
+                && !network.hasPendingUnregister(source) && "IDLE".equals(network.remoteGateView(source).state());
+    }
+
+    public boolean canDiscoverTarget(String target) throws SQLException {
+        return accessible(target) && gates.exists(target) && !byGate.containsKey(target)
+                && !network.hasPendingUnregister(target) && "IDLE".equals(network.gateView(target).state());
+    }
+
     /** Opens a newly discovered local destination after its outgoing animation has finished. */
     public boolean connectDiscovered(String playerUid, String source, String target) {
         try {
-            if (source.equals(target) || !accessible(source) || !accessible(target)
-                    || gates.gate(target) == null || byGate.containsKey(source) || byGate.containsKey(target)
-                    || network.hasPendingUnregister(source) || network.hasPendingUnregister(target)
-                    || !"IDLE".equals(network.remoteGateView(source).state())
-                    || !"IDLE".equals(network.gateView(target).state())) return false;
+            if (source.equals(target) || !canDiscoverFrom(source) || !canDiscoverTarget(target)) return false;
             long now = System.currentTimeMillis();
             Connection connection = new Connection(source, target, playerUid, now);
             connection.chevrons = 7;

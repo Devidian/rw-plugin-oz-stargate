@@ -12,6 +12,26 @@ import net.risingworld.api.utils.Quaternion;
 import net.risingworld.api.utils.Vector3f;
 
 public class AddressBookStoreTest {
+    @Test public void fallbackUsesOnlyDiscoveredGatesOwnedByThisWorld() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            LocalGateStore gates = new LocalGateStore(db);
+            gates.initialize();
+            AddressBookStore book = new AddressBookStore(db);
+            book.initialize();
+            for (String id : List.of("A", "B", "HIDDEN")) {
+                gates.save(id, new Vector3f(1, 2, 3), new Quaternion(0, 0, 0, 1));
+            }
+            book.learn("LOCAL", "alice", "A");
+            book.learn("OLD", "bob", "B");
+            book.learn("NEW", "alice", "REMOTE");
+            book.learn("NEW", "bob", "B");
+            assertEquals(List.of("A"), book.knownLocal("alice"));
+            assertEquals(List.of("A", "B"), book.discoveredLocal());
+            gates.delete("B");
+            assertEquals(List.of("A"), book.discoveredLocal());
+        }
+    }
+
     @Test public void emptyExistingBooksStayEmptyAndSyncIsScoped() throws Exception {
         try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             LocalGateStore gates = new LocalGateStore(db); gates.initialize();

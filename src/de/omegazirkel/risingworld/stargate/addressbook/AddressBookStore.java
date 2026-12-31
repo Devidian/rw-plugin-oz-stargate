@@ -59,6 +59,20 @@ public final class AddressBookStore {
         return List.copyOf(ids);
     }
 
+    /** A local gate must have a persisted discovery, regardless of the network code in use today. */
+    public synchronized List<String> discoveredLocal() throws SQLException {
+        List<String> ids = new ArrayList<>();
+        try (Statement statement = database.createStatement();
+             ResultSet rows = statement.executeQuery("""
+                     SELECT g.gate_id FROM stargates g
+                     WHERE EXISTS (SELECT 1 FROM stargate_address_book b WHERE b.gate_id=g.gate_id)
+                     ORDER BY g.gate_id
+                     """)) {
+            while (rows.next()) ids.add(rows.getString(1));
+        }
+        return List.copyOf(ids);
+    }
+
     record MapGate(String id, double x, double z, String network, String local, String alias, String personal) {}
 
     /** Same membership as knownLocal. Never include relay entry points, shared names or faction grants. */

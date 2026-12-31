@@ -191,32 +191,53 @@ public final class AddressBookService implements AutoCloseable {
     }
 
     public List<String> sharedFromFaction(Player player) {
+        try { return sharedAddresses(player); }
+        catch (SQLException ex) { error(ex); return List.of(); }
+    }
+
+    private List<String> sharedAddresses(Player player) throws SQLException {
         if (player == null) return List.of();
         Integer faction = factions.factionIdForPlayer(player.getDbID());
         if (faction == null) return List.of();
         Set<String> addresses = new HashSet<>();
         Map<String, List<String>> knownByOwner = new HashMap<>();
-        try {
-            for (AddressBookStore.Share share : store.shares(faction)) {
-                if (share.ownerDbId() == player.getDbID() || !faction.equals(factions.factionIdForPlayer(share.ownerDbId()))) continue;
-                List<String> ownerKnown = knownByOwner.get(share.ownerUid());
-                if (ownerKnown == null) {
-                    ownerKnown = !settings.networkEnabled || !de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
-                            de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE)
-                            ? store.knownLocal(share.ownerUid()) : store.known(code(), share.ownerUid());
-                    knownByOwner.put(share.ownerUid(), ownerKnown);
-                }
-                List<String> ids = share.all() ? ownerKnown : List.of(share.gateId());
-                for (String id : ids) {
-                    if (!gates.exists(id) || !ownerKnown.contains(id)) continue;
-                    String address = gates.localAddress(id);
-                    if (address != null) addresses.add(address);
-                }
+        for (AddressBookStore.Share share : store.shares(faction)) {
+            if (share.ownerDbId() == player.getDbID() || !faction.equals(factions.factionIdForPlayer(share.ownerDbId()))) continue;
+            List<String> ownerKnown = knownByOwner.get(share.ownerUid());
+            if (ownerKnown == null) {
+                ownerKnown = !settings.networkEnabled || !de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
+                        de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE)
+                        ? store.knownLocal(share.ownerUid()) : store.known(code(), share.ownerUid());
+                knownByOwner.put(share.ownerUid(), ownerKnown);
             }
-        } catch (SQLException ex) { error(ex); return List.of(); }
+            List<String> ids = share.all() ? ownerKnown : List.of(share.gateId());
+            for (String id : ids) {
+                if (!gates.exists(id) || !ownerKnown.contains(id)) continue;
+                String address = gates.localAddress(id);
+                if (address != null) addresses.add(address);
+            }
+        }
         addresses.removeAll(knownAddresses(player));
         return addresses.stream().sorted().toList();
     }
+
+    /** Include locally visible shares and entries without treating them as prior discoveries. */
+    public Set<String> knownLocalForDiscovery(Player player) throws SQLException {
+        Set<String> known = new HashSet<>(store.knownLocal(player.getUID()));
+        for (String address : sharedAddresses(player)) {
+            String id = gates.gateByAddress(address);
+            if (id != null) known.add(id);
+        }
+        if (settings.networkEnabled && de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
+                de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE)) {
+            for (String id : entryAddresses.keySet()) if (gates.exists(id)) known.add(id);
+        }
+        return known;
+    }
+
+    public List<String> discoveredLocal() throws SQLException { return store.discoveredLocal(); }
+
+    public boolean discoveryAllowed(String uid) { return !closed && discoveryAllowed.test(uid); }
 
     public void discover(Player player, String gateId) {
         String code = code();
@@ -233,11 +254,17 @@ public final class AddressBookService implements AutoCloseable {
     /** Records a generated address even if the player disconnects before registration completes. */
     public void learn(String uid, String gateId) {
         if (closed || uid == null || uid.isBlank()) return;
-        try {
-            if (store.learn(code(), uid, gateId)) changed.run();
-            Player player = Server.getPlayerByUID(uid);
-            if (player != null && player.isConnected()) sync(player);
-        } catch (SQLException ex) { error(ex); }
+        try { learnDiscovery(uid, gateId); }
+        catch (SQLException ex) { error(ex); }
+    }
+
+    public boolean learnDiscovery(String uid, String gateId) throws SQLException {
+        if (closed || uid == null || uid.isBlank()) return false;
+        boolean learned = store.learn(code(), uid, gateId);
+        if (learned) changed.run();
+        Player player = Server.getPlayerByUID(uid);
+        if (player != null && player.isConnected()) sync(player);
+        return learned;
     }
 
     public void sync(Player player) {

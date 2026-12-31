@@ -1,0 +1,1 @@
+- Detect animals crossing active in-world wormholes and keep ridden mounts on the player route. When all known local gates are exhausted, discovery can reveal an eligible previously discovered gate without a probability roll.

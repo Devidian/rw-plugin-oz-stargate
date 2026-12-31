@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 import de.omegazirkel.risingworld.OZStargate;
@@ -50,8 +51,30 @@ public final class DiscoveryService implements AutoCloseable {
         network.setArtificialDiscovery(views::get, views::containsKey);
     }
 
-    public boolean hasAvailable(String sourceGateId) throws SQLException {
-        return !closed && pool.hasAvailable(sourceGateId);
+    public boolean hasAvailable(Player player, String sourceGateId) throws SQLException {
+        return !closed && addressBook.discoveryAllowed(player.getUID()) && localDial.canDiscoverFrom(sourceGateId)
+                && (pool.hasAvailable(sourceGateId) || !fallbackTargets(player, sourceGateId).isEmpty());
+    }
+
+    private List<String> fallbackTargets(Player player, String source) throws SQLException {
+        Set<String> known = addressBook.knownLocalForDiscovery(player);
+        known.add(source);
+        return fallbackTargets(known, addressBook.discoveredLocal(), pool::hasAvailable, localDial::canDiscoverTarget);
+    }
+
+    @FunctionalInterface
+    interface Eligibility { boolean test(String gateId) throws SQLException; }
+
+    static List<String> fallbackTargets(Set<String> known, List<String> discovered,
+            Eligibility regular, Eligibility eligible) throws SQLException {
+        for (String id : known) if (regular.test(id)) return List.of();
+        List<String> preferred = new ArrayList<>();
+        List<String> remaining = new ArrayList<>();
+        for (String id : discovered) {
+            if (known.contains(id) || !eligible.test(id)) continue;
+            (regular.test(id) ? preferred : remaining).add(id);
+        }
+        return preferred.isEmpty() ? remaining : preferred;
     }
 
     public void attempt(Player player, String sourceGateId) {
@@ -63,7 +86,7 @@ public final class DiscoveryService implements AutoCloseable {
         }
         long now = System.currentTimeMillis();
         try {
-            if (!hasAvailable(sourceGateId)) {
+            if (!hasAvailable(player, sourceGateId)) {
                 tell(player, "no_site", null);
                 return;
             }
@@ -103,8 +126,13 @@ public final class DiscoveryService implements AutoCloseable {
             stop(attempt); return;
         }
         try {
-            if (!localDial.isLocal(attempt.source()) || network.hasPendingUnregister(attempt.source())) {
+            if (!addressBook.discoveryAllowed(attempt.uid()) || !localDial.canDiscoverFrom(attempt.source())) {
                 stop(attempt); tell(player, "error", null); return;
+            }
+            // Re-evaluate after the animation. A regular miss must never trigger the fallback.
+            if (!pool.hasAvailable(attempt.source())) {
+                finishFallback(player, attempt);
+                return;
             }
         } catch (SQLException ex) {
             stop(attempt);
@@ -129,8 +157,7 @@ public final class DiscoveryService implements AutoCloseable {
                         views.remove(attempt.source());
                         if (localDial.connectDiscovered(attempt.uid(), attempt.source(), id)) {
                             addressBook.learn(attempt.uid(), id);
-                            if (discordEvents != null) discordEvents.discovery(Server.getPlayerByUID(attempt.uid()), id);
-                            tell(Server.getPlayerByUID(attempt.uid()), "found", id);
+                            found(Server.getPlayerByUID(attempt.uid()), id);
                         } else tell(Server.getPlayerByUID(attempt.uid()), "error", null);
                         pending.remove(attempt.uid());
                         network.refreshViews();
@@ -153,6 +180,34 @@ public final class DiscoveryService implements AutoCloseable {
             OZStargate.logger().error("Cannot choose Stargate discovery site: " + ex.getMessage());
             tell(player, "error", null);
         }
+    }
+
+    private void finishFallback(Player player, Attempt attempt) throws SQLException {
+        List<String> targets = fallbackTargets(player, attempt.source());
+        if (targets.isEmpty()) {
+            stop(attempt);
+            tell(player, "no_site", null);
+            return;
+        }
+        String id = targets.get(ThreadLocalRandom.current().nextInt(targets.size()));
+        try {
+            if (!addressBook.learnDiscovery(attempt.uid(), id)) {
+                tell(player, "no_site", null);
+                return;
+            }
+            views.remove(attempt.source());
+            if (!localDial.connectDiscovered(attempt.uid(), attempt.source(), id)) {
+                OZStargate.logger().warn("Discovered local Stargate could not open: " + id);
+            }
+            found(player, id);
+        } finally {
+            stop(attempt);
+        }
+    }
+
+    private void found(Player player, String id) {
+        if (discordEvents != null) discordEvents.discovery(player, id);
+        tell(player, "found", id);
     }
 
     private void stop(Attempt attempt) {
