@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Detect animal crossings at open local wormholes and offer a guaranteed previously discovered address when all known local routes are exhausted and an eligible target exists.
+## [0.15.0] - 2026-12-31
+
+Animals and other mobile NPCs can travel through active local gates on their own. When all known local exploration routes are exhausted, discovery guarantees a previously discovered address you do not know if an eligible target exists. Gates with further exploration opportunities take priority.
 
 ## [0.14.0] - 2026-12-31
 
