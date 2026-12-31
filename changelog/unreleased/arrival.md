@@ -1,1 +1,0 @@
-- New Player Arrival can leave native first spawns and loading screens untouched. The default stays enabled and incoming transfers remain independent.

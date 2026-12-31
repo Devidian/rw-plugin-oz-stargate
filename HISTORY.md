@@ -1,5 +1,11 @@
 # History
 
+## [0.14.0] - 2026-12-31
+
+Admins can turn off “Spawn new players at Stargates” under New Player Arrival. Rising World then handles initial spawns without the Stargate loading video.
+
+The setting defaults to on. Returning players, local travel and incoming transfers retain their existing behavior. No relay update is required.
+
 ## [0.13.0] - 2026-12-22
 
 OZ Map shows only local gates from your own address book. Hover to see the network and local addresses, alias and personal name. Streamer mode masks addresses and disables manual address entry.
