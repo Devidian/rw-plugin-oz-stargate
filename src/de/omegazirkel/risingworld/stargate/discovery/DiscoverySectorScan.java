@@ -28,12 +28,13 @@ final class DiscoverySectorScan {
         Target fallback = null;
         int fixedDistance = Integer.MAX_VALUE;
         int fallbackDistance = Integer.MAX_VALUE;
+        var area = new DiscoveryArea(origin, radius, maxSector);
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
-                int distance = dx * dx + dz * dz;
-                if (distance == 0 || distance > radius * radius) continue;
                 SectorAddress sector = new SectorAddress(origin.x() + dx, origin.z() + dz);
-                if (!sector.isWithinLimit(maxSector) || unavailable.contains(sector)) continue;
+                if (!area.canSearch(sector) || unavailable.contains(sector)) continue;
+                // Distance determines priority within the square.
+                int distance = dx * dx + dz * dz;
                 int cursor = progress.getOrDefault(sector, 0);
                 if (cursor < FIXED_PROBES) {
                     if (distance < fixedDistance) {

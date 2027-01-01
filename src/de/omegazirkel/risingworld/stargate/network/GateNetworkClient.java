@@ -46,8 +46,11 @@ import net.risingworld.api.Plugin;
 import net.risingworld.api.Server;
 import net.risingworld.api.World;
 import net.risingworld.api.objects.Player;
+import net.risingworld.api.objects.world.Chunk;
 import net.risingworld.api.utils.Quaternion;
+import net.risingworld.api.utils.Utils.ChunkUtils;
 import net.risingworld.api.utils.Vector3f;
+import net.risingworld.api.utils.Vector3i;
 
 /** Gate commands and relay protocol. All game API work runs on the server thread. */
 public final class GateNetworkClient implements WebSocketHandler {
@@ -57,6 +60,8 @@ public final class GateNetworkClient implements WebSocketHandler {
     private record Request(String type, String playerUid, Vector3f position, Quaternion rotation, String gateId,
             String sourceGateId, Consumer<List<String>> addresses, RegistrationHandler registration) { }
     public record DialWindow(String sourceGateId, String targetGateId, String host, int port, long expiresAt) { }
+    public record WorldInfo(String serverId, String name, boolean online) { }
+    public record GateMetadata(String serverId, SectorAddress sector, String region, String biome) { }
 
     private final OZStargate plugin;
     private final PluginSettings settings;
@@ -90,6 +95,13 @@ public final class GateNetworkClient implements WebSocketHandler {
     private boolean dialSequenceSupported;
     private boolean entryGatesSupported;
     private String entryGatesRequestId;
+    private boolean metadataSupported;
+    private Runnable metadataObserver = () -> { };
+    private final Map<String, GateMetadata> sentMetadata = new HashMap<>();
+    private record MetadataRequest(String gateId, GateMetadata data) { }
+    private final Map<String, MetadataRequest> metadataRequests = new HashMap<>();
+    private List<WorldInfo> worlds = List.of();
+    private String catalogCode;
     private final Map<String, DialWindow> windows = new HashMap<>();
     private TransferService transfers;
     private LocalDialService localDial;
@@ -125,6 +137,118 @@ public final class GateNetworkClient implements WebSocketHandler {
     public void setDiscordEvents(de.omegazirkel.risingworld.stargate.DiscordEvents events) { discordEvents = events; }
 
     public void setStateObserver(Runnable observer) { stateObserver = observer; }
+    public void setMetadataObserver(Runnable observer) { metadataObserver = observer; }
+
+    public List<WorldInfo> worlds(Player player) {
+        if (player == null || !settings.networkEnabled || !consented(player)) return List.of();
+        if (isReady() && !metadataSupported) return List.of();
+        return worlds;
+    }
+
+    /** The caller supplies visible local addresses and verified current faction grants. */
+    public GateMetadata metadata(Player player, String address) {
+        return metadata(player, address, Set.of());
+    }
+
+    public GateMetadata metadata(Player player, String address, Set<String> authorizedShares) {
+        if (address == null) return null;
+        try {
+            String local = gates.gateByAddress(address);
+            if (local != null) return gates.metadata().local(local);
+            if (player == null || !settings.networkEnabled || !consented(player) || addressBook == null) return null;
+            String id = addressBook.visibleRemoteId(player, address, authorizedShares);
+            if (id == null) return null;
+            if (catalogCode == null || isReady() && !metadataSupported)
+                return new GateMetadata(null, null, null, null);
+            GateMetadata remote = gates.metadata().remote(catalogCode, id);
+            return remote != null && worlds.stream().anyMatch(world -> world.serverId().equals(remote.serverId()))
+                    ? remote : new GateMetadata(null, null, null, null);
+        } catch (SQLException ex) {
+            OZStargate.logger().error("Cannot read Stargate metadata: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    private void loadCatalog(String code) {
+        worlds = List.of();
+        catalogCode = code == null || code.isBlank() ? null : code;
+        if (catalogCode == null) return;
+        try { worlds = gates.metadata().worlds(code); }
+        catch (SQLException ex) { OZStargate.logger().error("Cannot load Stargate worlds: " + ex.getMessage()); }
+    }
+
+    private void updateWorlds(JsonObject payload) {
+        if (!metadataSupported || catalogCode == null) return;
+        List<WorldInfo> snapshot = GateMetadataProtocol.worlds(payload, serverId);
+        if (snapshot == null || snapshot.equals(worlds)) return;
+        worlds = snapshot;
+        try { gates.metadata().updateWorlds(catalogCode, snapshot); }
+        catch (SQLException ex) { OZStargate.logger().error("Cannot cache Stargate worlds: " + ex.getMessage()); }
+    }
+
+    private void cacheMetadata(String id, JsonObject gate) {
+        if (!metadataSupported || catalogCode == null) return;
+        GateMetadata data = GateMetadataProtocol.read(gate);
+        if (data == null || data.serverId().equals(serverId)) return;
+        try { gates.metadata().updateRemote(catalogCode, id, data); }
+        catch (SQLException ex) { OZStargate.logger().error("Cannot cache Stargate metadata: " + ex.getMessage()); }
+    }
+
+    private void removeMetadata(String id) {
+        if (catalogCode == null) return;
+        try { gates.metadata().removeRemote(catalogCode, id); }
+        catch (SQLException ex) { OZStargate.logger().error("Cannot remove Stargate metadata: " + ex.getMessage()); }
+    }
+
+    private GateMetadata localMetadata(String id) {
+        try { return gates.metadata().local(id); }
+        catch (SQLException ex) {
+            OZStargate.logger().error("Cannot read local Stargate metadata: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    /** Sample the physical gate only when its chunk is already available. */
+    public boolean collectMetadata(String id, Vector3f position) {
+        try {
+            Vector3i location = ChunkUtils.getChunkPosition(position);
+            if (location == null) return false;
+            Chunk chunk = World.getChunk(location.x, location.z);
+            if (chunk == null || !chunk.isValid()) return false;
+            var region = World.getRegion(position);
+            var biome = World.getBiome(position);
+            String regionName = region == null ? null : metadataName(region.name);
+            String biomeName = biome == null ? null : metadataName(biome.name);
+            if (gates.metadata().updateLocal(id, regionName, biomeName)) {
+                syncMetadata(id);
+                metadataObserver.run();
+            }
+            return regionName != null && biomeName != null;
+        } catch (SQLException | RuntimeException ex) {
+            OZStargate.logger().error("Cannot collect Stargate metadata: " + ex.getMessage());
+            return false;
+        }
+    }
+
+    private static String metadataName(String name) {
+        if (name == null || !name.trim().matches("[\\p{L}\\p{N}_ -]{1,64}")) return null;
+        return name.trim();
+    }
+
+    private void syncMetadata(String id) {
+        if (!metadataSupported || !settings.networkEnabled || !isReady() || registrationPending(id)) return;
+        if (globalAddress(id) == null) return;
+        GateMetadata data = localMetadata(id);
+        if (data == null || data.equals(sentMetadata.get(id))) return;
+        String requestId = UUID.randomUUID().toString();
+        if (!send("setGateMetadata", requestId, GateMetadataProtocol.payload(id, data), networkCode)) return;
+        sentMetadata.put(id, data);
+        metadataRequests.put(requestId, new MetadataRequest(id, data));
+        plugin.executeDelayed(15f, () -> {
+            if (metadataRequests.remove(requestId) != null && sentMetadata.remove(id, data)) syncMetadata(id);
+        });
+    }
+
     public void setVisualStateObserver(Runnable observer) { visualStateObserver = observer; }
     public void setDhdVisualStateObserver(Runnable observer) { dhdVisualStateObserver = observer; }
 
@@ -332,6 +456,8 @@ public final class GateNetworkClient implements WebSocketHandler {
     }
 
     public void start() {
+        // World settings are loaded after construction. Offline catalogs must use the active world.
+        loadCatalog(settings.networkCodeTrusted);
         if (!settings.networkEnabled) return;
         String uri = settings.relayUrl;
         if (!uri.startsWith("wss://") && !uri.startsWith("ws://")) {
@@ -343,8 +469,12 @@ public final class GateNetworkClient implements WebSocketHandler {
             OZStargate.logger().error("Stargate relay identity requires a valid server key and WSS");
             return;
         }
-        socket = new WSClientEndpoint(uri, this);
-        socket.init();
+        WSClientEndpoint endpoint = new WSClientEndpoint(uri, this);
+        socket = endpoint;
+        // A plugin reload can enable Stargate before Tools has read the global WebSocket switch.
+        plugin.executeDelayed(.1f, () -> {
+            if (socket == endpoint) endpoint.init();
+        });
     }
 
     public void reload() {
@@ -383,6 +513,11 @@ public final class GateNetworkClient implements WebSocketHandler {
     }
 
     private void clearTransferSession() {
+        metadataSupported = false;
+        sentMetadata.clear();
+        metadataRequests.clear();
+        entryGatesRequestId = null;
+        worlds = worlds.stream().map(world -> new WorldInfo(world.serverId(), world.name(), false)).toList();
         challengeRequestId = null;
         initRequestId = null;
         compatibilityRequestId = null;
@@ -475,6 +610,7 @@ public final class GateNetworkClient implements WebSocketHandler {
         registeredPasswordProtected = Server.isPassworded();
         payload.put("passwordProtected", registeredPasswordProtected);
         payload.put("travelEnabled", settings.networkEnabled);
+        payload.put("gateMetadata", true);
         serverId = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
         payload.put("serverId", serverId);
         payload.put("name", Server.getName());
@@ -543,8 +679,8 @@ public final class GateNetworkClient implements WebSocketHandler {
             hostLookupRequestId = null;
             dialSequenceSupported = false;
             entryGatesSupported = false;
-            if (addressBook != null) addressBook.setEntryGates(Map.of());
             clearTransferSession();
+            if (addressBook != null) addressBook.setEntryGates(Map.of());
             clearRequests();
             windows.clear();
             remoteStates.clear();
@@ -667,6 +803,8 @@ public final class GateNetworkClient implements WebSocketHandler {
                         : "tc.stargate.discord.events.reason_override");
             }
             entryGatesSupported = payload.has("entryGates") && payload.get("entryGates").getAsBoolean();
+            metadataSupported = payload.has("gateMetadata") && payload.get("gateMetadata").getAsBoolean();
+            loadCatalog(networkCode);
             syncLocalGates();
             syncEntryGate();
             refreshEntryGates();
@@ -682,12 +820,14 @@ public final class GateNetworkClient implements WebSocketHandler {
         if (type.equals("entryGates")) {
             if (!requestId.equals(entryGatesRequestId)) return;
             entryGatesRequestId = null;
+            updateWorlds(payload);
             Map<String, String> entries = new HashMap<>();
             for (JsonElement row : payload.getAsJsonArray("gates")) {
                 JsonObject gate = row.getAsJsonObject();
                 String id = gate.get("gateId").getAsString();
                 String address = gate.get("address").getAsString();
                 entries.put(id, address);
+                cacheMetadata(id, gate);
                 if (addressBook != null) addressBook.setGateDetails(id, address,
                         gate.has("localAddress") && !gate.get("localAddress").isJsonNull()
                                 ? gate.get("localAddress").getAsString() : null,
@@ -698,7 +838,19 @@ public final class GateNetworkClient implements WebSocketHandler {
         }
         if (type.equals("gateState")) { handleGateState(payload); return; }
         if (type.equals("addressRemoved")) {
-            if (addressBook != null && payload.has("gateId")) addressBook.removed(payload.get("gateId").getAsString());
+            if (addressBook != null && payload.has("gateId")) {
+                String id = payload.get("gateId").getAsString();
+                removeMetadata(id);
+                addressBook.removed(id);
+            }
+            return;
+        }
+        MetadataRequest metadataRequest = metadataRequests.remove(requestId);
+        if (metadataRequest != null) {
+            if (!type.equals("gateMetadataSet")) {
+                sentMetadata.remove(metadataRequest.gateId(), metadataRequest.data());
+                if (type.equals("error")) OZStargate.logger().warn("Stargate gate metadata rejected: " + payload);
+            }
             return;
         }
         if (type.equals("dialProgress")) {
@@ -750,6 +902,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                         }
                         gates.setGlobalAddress(gateId, payload.has("address")
                                 ? payload.get("address").getAsString() : gateId);
+                        syncMetadata(gateId);
                         syncAlias(gateId);
                         syncEntryGate();
                         if (addressBook != null) for (Player online : Server.getAllPlayers()) addressBook.sync(online);
@@ -785,6 +938,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                     if (addressBook != null && payload.has("details")) {
                         for (JsonElement row : payload.getAsJsonArray("details")) {
                             JsonObject detail = row.getAsJsonObject();
+                            cacheMetadata(detail.get("gateId").getAsString(), detail);
                             addressBook.setGateDetails(detail.get("gateId").getAsString(),
                                     detail.get("address").getAsString(),
                                     detail.has("localAddress") && !detail.get("localAddress").isJsonNull()
@@ -916,6 +1070,7 @@ public final class GateNetworkClient implements WebSocketHandler {
             while (gates.exists(gateId));
             if (registration == null) sectors.saveGate(gates, gateId, position, rotation);
             else registration.save(gateId, position, rotation);
+            collectMetadata(gateId, position);
             tell(player, "registered_local", "PH_GATE", gateId);
             registerLocalGate(gateId);
         } catch (SQLException | RuntimeException ex) {
@@ -935,6 +1090,7 @@ public final class GateNetworkClient implements WebSocketHandler {
         try {
             for (String id : gates.ids()) {
                 if (isLocalGateId(id)) continue;
+                syncMetadata(id);
                 String localAddress = gates.localAddress(id);
                 if (localAddress != null) send("setGateLocalAddress", UUID.randomUUID().toString(),
                         Map.of("gateId", id, "localAddress", localAddress), networkCode);
@@ -948,10 +1104,12 @@ public final class GateNetworkClient implements WebSocketHandler {
         if (!isReady() || !settings.networkEnabled || !isLocalGateId(id) || registrationPending(id)) return;
         String requestId = UUID.randomUUID().toString();
         requests.put(requestId, new Request("registerExistingGate", null, null, null, id, null, null, null));
-        if (!send("registerGate", requestId, Map.of("gateId", id), networkCode)) {
+        GateMetadata data = metadataSupported ? localMetadata(id) : null;
+        if (!send("registerGate", requestId, GateMetadataProtocol.payload(id, data), networkCode)) {
             requests.remove(requestId);
             return;
         }
+        if (data != null) sentMetadata.put(id, data);
         plugin.executeDelayed(15f, () -> {
             if (requests.remove(requestId) != null) registerLocalGate(id);
         });

@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import net.risingworld.api.utils.Vector3f;
 
 /** Optional rendering data only; deleting a model never deletes the registered gate. */
 public final class GateVisualStore {
@@ -41,6 +42,17 @@ public final class GateVisualStore {
     public synchronized void delete(String gateId) throws SQLException {
         try (PreparedStatement statement = database.prepareStatement("DELETE FROM stargate_visuals WHERE gate_id=?")) {
             statement.setString(1, gateId); statement.executeUpdate();
+        }
+    }
+
+    public synchronized Vector3f position(String id) throws SQLException {
+        try (PreparedStatement query = database.prepareStatement(
+                "SELECT pos_x,pos_y,pos_z FROM stargate_visuals WHERE gate_id=?")) {
+            query.setString(1, id);
+            try (ResultSet row = query.executeQuery()) {
+                return row.next() ? new Vector3f(row.getFloat(1),
+                        row.getFloat(2) + GateVisualPlacement.PLACEMENT_DEPTH, row.getFloat(3)) : null;
+            }
         }
     }
 

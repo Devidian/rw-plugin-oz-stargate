@@ -181,6 +181,10 @@ public final class StargatePlayerEventHandler {
         }
     }
 
+    public void onDhdZoom(net.risingworld.api.events.player.ui.PlayerUIZoomViewChangeEvent event) {
+        dhd.zoom(event);
+    }
+
     public void onPlayerObjectInteraction(PlayerObjectInteractionEvent event) { dhd.interact(event); }
     public void onPlayerGameObjectInteraction(PlayerGameObjectInteractionEvent event) { dhdModels.interact(event); }
     public void onPlayerDisconnect(PlayerDisconnectEvent event) {

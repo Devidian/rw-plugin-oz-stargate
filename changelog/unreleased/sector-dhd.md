@@ -1,0 +1,2 @@
+- Added a pannable sector DHD with world selection, region and biome details, timed dialing status, address copy fields and world-specific faction sharing. The previous DHD remains available in player settings. Nested dialogs preserve the current session.
+- Discovery now includes the square search area’s corners. Toggle the floating legend or network list, and use the world sharing button to grant missing addresses or revoke your shares.

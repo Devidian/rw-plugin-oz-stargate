@@ -401,6 +401,7 @@ public final class GatePlacementService {
                 if (actualDhd != null && !dhdStore.save(actualDhd)) throw new SQLException("Cannot save DHD");
             });
             if (!moved) { tell(player, "busy"); return; }
+            network.collectMetadata(existing, feet);
             publish(visual, actualDhd);
             tell(player, actualDhd == null ? "moved" : "moved_with_dhd");
         } catch (SQLException ex) { fail(player, ex); }

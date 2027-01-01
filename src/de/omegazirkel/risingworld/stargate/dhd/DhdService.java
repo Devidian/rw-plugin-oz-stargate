@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
@@ -40,7 +40,15 @@ public final class DhdService {
         final DhdStore.Binding binding;
         final String gateId;
         final long openedAtNanos = System.nanoTime();
-        DhdOverlay overlay;
+        DhdPanel overlay;
+        String manualTarget;
+        String own;
+        Set<String> shareable = Set.of();
+        Set<String> known = Set.of();
+        boolean ticking;
+        long cooldown;
+        long revision;
+        Integer faction;
         List<String> addresses = List.of();
         Map<String, String> aliases = Map.of();
         Map<String, String> personalNames = Map.of();
@@ -62,6 +70,7 @@ public final class DhdService {
         }
     }
     static List<String> visibleAddresses(Session session) {
+        if (session.overlay instanceof SectorOverlay) return session.addresses;
         return DhdAddressFilter.visible(session.addresses, session.aliases, session.personalNames,
                 session.localAddresses, session.showNetwork, session.search,
                 !StargatePlayerPluginSettings.streamerMode(session.player));
@@ -84,6 +93,7 @@ public final class DhdService {
             LocalDialService localDial, I18n i18n) {
         this.plugin = plugin; this.store = store; this.gates = gates; this.network = network; this.localDial = localDial; this.i18n = i18n;
         network.setStateObserver(this::updateViews);
+        network.setMetadataObserver(this::addressesChanged);
     }
 
     public void setModelValidator(BiPredicate<Player, String> validator) { modelValidator = validator; }
@@ -168,20 +178,23 @@ public final class DhdService {
         Session session = new Session(player, binding, gateId);
         try { session.startGate = gates.isStartGate(gateId); session.entryGate = gateId.equals(gates.entryGate()); }
         catch (SQLException ex) { databaseError(player, ex); return; }
-        session.overlay = new DhdOverlay(session, this, network, i18n);
+        session.own = network.localAddress(gateId);
+        session.overlay = StargatePlayerPluginSettings.legacyDhd(player)
+                ? new DhdOverlay(session, this, network, i18n)
+                : new SectorOverlay(session, this, network, i18n);
         sessions.put(uid, session);
         player.addUIElement(session.overlay, UITarget.Modal);
         refresh(session);
+        countdown(session);
     }
 
     void refresh(Session session) {
         if (!valid(session) || session.loading) return;
         session.loading = true; session.failed = false;
-        session.addresses = List.of();
-        session.sharedOnly = Set.of();
-        session.sharedOwn = Set.of();
         session.overlay.update();
         try {
+            session.startGate = gates.isStartGate(session.gateId);
+            session.entryGate = session.gateId.equals(gates.entryGate());
             Set<String> local = new java.util.HashSet<>();
             Set<String> restricted = new java.util.HashSet<>();
             int maxSector = Server.getMaxSector();
@@ -200,41 +213,44 @@ public final class DhdService {
         }
         catch (SQLException ex) { session.loading = false; databaseError(session.player, ex); return; }
         if (addressBook != null && network.isReady()) {
-            addressBook.sync(session.player, current -> showAddresses(session, current));
-        } else showAddresses(session, false);
+            addressBook.sync(session.player, current -> showAddresses(session));
+        } else showAddresses(session);
     }
 
-    private void showAddresses(Session session, boolean current) {
+    private void showAddresses(Session session) {
         network.requestAddresses(session.player, addresses -> {
             if (sessions.get(session.uid) != session) return;
             session.loading = false;
             session.failed = addresses == null && (addressBook == null || addressBook.knownAddresses(session.player).isEmpty());
             String ownLocal = network.localAddress(session.gateId);
             String ownGlobal = network.globalAddress(session.gateId);
-            Set<String> personallyKnown = addressBook == null ? Set.of() : Set.copyOf(addressBook.knownAddresses(session.player));
+            Set<String> personallyKnown = addresses != null ? Set.copyOf(addresses)
+                    : addressBook == null ? Set.of() : Set.copyOf(addressBook.knownAddresses(session.player));
             Set<String> shared = addressBook == null ? Set.of() : Set.copyOf(addressBook.sharedFromFaction(session.player));
             session.sharedOnly = shared;
             session.addresses = java.util.stream.Stream.concat(
-                    addresses == null ? (addressBook == null ? java.util.stream.Stream.<String>empty()
-                            : addressBook.knownAddresses(session.player).stream()) : addresses.stream(), shared.stream())
+                    personallyKnown.stream(), shared.stream())
                     .filter(id -> !id.equals(ownLocal) && !id.equals(ownGlobal)).distinct().sorted().toList();
             Map<String, String> aliases = new HashMap<>();
-            Map<String, String> personalNames = new HashMap<>();
-            Set<String> sharedOwn = new java.util.HashSet<>();
             for (String address : session.addresses) {
                 String alias = network.addressAlias(address);
                 if (alias != null && !alias.isBlank()) aliases.put(address, alias);
-                if (personallyKnown.contains(address) && addressBook != null) {
-                    String personal = addressBook.personalName(session.player, address);
-                    if (personal != null && !personal.isBlank()) personalNames.put(address, personal);
-                    if (addressBook.sharedOwn(session.player, address)) sharedOwn.add(address);
-                }
             }
+            String ownAlias = network.gateAlias(session.gateId);
+            if (ownAlias != null && !ownAlias.isBlank()) aliases.put(ownLocal, ownAlias);
             session.aliases = Map.copyOf(aliases);
-            session.personalNames = Map.copyOf(personalNames);
-            session.sharedOwn = Set.copyOf(sharedOwn);
-            if (session.selected != null && !visibleAddresses(session).contains(session.selected)) session.selected = null;
+            session.known = personallyKnown;
+            if (addressBook != null) {
+                session.faction = addressBook.factionId(session.player);
+                var details = addressBook.dhdDetails(session.player, personallyKnown);
+                session.personalNames = details.names();
+                session.sharedOwn = details.shared();
+                session.shareable = details.shareable();
+            }
+            if (session.selected != null && !session.selected.equals(session.manualTarget)
+                    && !visibleAddresses(session).contains(session.selected)) session.selected = null;
             session.page = Math.min(session.page, Math.max(0, (visibleAddresses(session).size() - 1) / DhdOverlay.PAGE_SIZE));
+            session.revision++;
             session.overlay.update();
         });
     }
@@ -248,53 +264,70 @@ public final class DhdService {
         if (!valid(session) || session.loading) return;
         int index = session.page * DhdOverlay.PAGE_SIZE + slot;
         List<String> visible = visibleAddresses(session);
-        if (index < visible.size()) session.selected = visible.get(index);
+        if (index < visible.size()) select(session, visible.get(index));
+    }
+
+    void select(Session session, String address) {
+        if (!valid(session) || session.loading || !session.addresses.contains(address)) return;
+        session.manualTarget = null;
+        session.selected = address;
         session.overlay.update();
     }
 
     void toggleShare(Session session) {
-        if (!valid(session) || addressBook == null || session.selected == null || addressBook.allShared(session.player)) return;
+        if (!valid(session) || !canShare(session)) return;
         addressBook.toggleShare(session.player, session.selected);
-        refresh(session);
     }
 
     void toggleAll(Session session) {
         if (!valid(session) || addressBook == null) return;
         addressBook.toggleAll(session.player);
-        refresh(session);
     }
 
     boolean canShare(Session session) {
         return addressBook != null && addressBook.hasFaction(session.player) && session.selected != null
-                && session.localAddresses.contains(session.selected)
-                && addressBook.knownAddresses(session.player).contains(session.selected)
-                && !addressBook.allShared(session.player);
+                && session.shareable.contains(session.selected)
+                && (!session.localAddresses.contains(session.selected) || !addressBook.allShared(session.player));
     }
 
     boolean allShared(Session session) { return addressBook != null && addressBook.allShared(session.player); }
     boolean hasFaction(Session session) { return addressBook != null && addressBook.hasFaction(session.player); }
 
-    void editPersonalName(Session session) {
-        if (!valid(session) || addressBook == null || session.selected == null
-                || !addressBook.knownAddresses(session.player).contains(session.selected)) return;
-        Player player = session.player;
-        String source = session.gateId, selected = session.selected;
-        String current = addressBook.personalName(player, selected);
-        close(session);
-        plugin.executeDelayed(.1f, () -> {
-            if (!player.isConnected()) return;
-            showInputDialog(player, i18n.get("tc.stargate.dhd.personal_name_title", player),
-                    i18n.get("tc.stargate.dhd.personal_name_prompt", player), safePrefill(player, current),
-                    answer -> {
-                        if (!player.isConnected() || answer == null) return;
-                        try {
-                            if (!gates.exists(source) || !nearSource(player, session)) { tell(player, "unavailable"); return; }
-                            String name = answer.trim();
-                            if (name.length() > 40) name = name.substring(0, 40);
-                            addressBook.setPersonalName(player, selected, name);
-                            plugin.executeDelayed(.1f, () -> { if (player.isConnected()) open(player, source, session.binding); });
-                        } catch (SQLException ex) { databaseError(player, ex); }
-                    });
+    public void checkFaction(Player player) {
+        Session session = sessions.get(player.getUID());
+        if (session == null || session.loading || !(session.overlay instanceof SectorOverlay)) return;
+        if (!java.util.Objects.equals(session.faction, addressBook.factionId(player)) && valid(session))
+            showAddresses(session);
+    }
+
+    void shareWorld(Session session, List<String> addresses, boolean local, boolean revoke) {
+        if (!valid(session) || session.loading || addressBook == null) return;
+        if (session.faction == null || !session.faction.equals(addressBook.factionId(session.player))) {
+            checkFaction(session.player);
+            return;
+        }
+        int count = addressBook.shareWorld(session.player, addresses, local, revoke);
+        String result = count < 0 ? "share_error" : revoke ? "unshare_result" : "share_result";
+        session.player.sendTextMessage(text(session, result).replace("PH_COUNT", Integer.toString(count)));
+        if (count < 0) showAddresses(session);
+    }
+
+    String label(Session session, String address) {
+        String personal = session.personalNames.get(address);
+        String alias = session.aliases.get(address);
+        if (StargatePlayerPluginSettings.streamerMode(session.player))
+            return GatePresentation.label(i18n, session.player, personal, alias);
+        return personal != null ? personal : alias != null ? alias : address;
+    }
+
+    void editPersonalName(Session session) { editPersonalName(session, session.selected); }
+
+    void editPersonalName(Session session, String address) {
+        if (address == null || addressBook == null || !session.known.contains(address)) return;
+        input(session, "personal_name_title", "personal_name_prompt",
+                safePrefill(session.player, session.personalNames.get(address)), answer -> {
+            String name = answer.trim();
+            addressBook.setPersonalName(session.player, address, name.substring(0, Math.min(40, name.length())));
         });
     }
 
@@ -314,53 +347,80 @@ public final class DhdService {
     }
 
     void search(Session session) {
-        if (!valid(session)) return;
-        Player player = session.player;
-        String previous = session.search;
-        close(session);
-        plugin.executeDelayed(.1f, () -> {
-            if (!player.isConnected()) return;
-            String prompt = StargatePlayerPluginSettings.streamerMode(player)
-                    ? "tc.stargate.streamer.search_prompt" : "tc.stargate.dhd.search_prompt";
-            showInputDialog(player, i18n.get("tc.stargate.dhd.search_title", player),
-                    i18n.get(prompt, player), safePrefill(player, previous),
-                    answer -> {
-                        if (!player.isConnected() || answer == null) return;
-                        try {
-                            if (!gates.exists(session.gateId) || !nearSource(player, session)) return;
-                            open(player, session.gateId, session.binding);
-                            Session reopened = sessions.get(session.uid);
-                            if (reopened == null) return;
-                            reopened.showNetwork = session.showNetwork;
-                            reopened.search = answer.trim();
-                            reopened.page = 0;
-                            if (reopened.selected != null && !visibleAddresses(reopened).contains(reopened.selected)) reopened.selected = null;
-                            reopened.overlay.update();
-                        } catch (SQLException ex) { databaseError(player, ex); }
-                    });
+        input(session, "search_title", StargatePlayerPluginSettings.streamerMode(session.player)
+                ? "tc.stargate.streamer.search_prompt" : "search_prompt", safePrefill(session.player, session.search), answer -> {
+            session.search = answer.trim();
+            session.page = 0;
+            if (session.selected != null && !visibleAddresses(session).contains(session.selected)) session.selected = null;
+            session.overlay.update();
         });
     }
 
+    boolean canDial(Session session) {
+        String address = session.selected;
+        if (address == null || session.loading || session.restrictedAddresses.contains(address)) return false;
+        if (session.localAddresses.contains(address)) return true;
+        if (address.equals(session.manualTarget) && !session.addresses.contains(address)) {
+            try {
+                if (gates.gateByAddress(address) != null) return true;
+            } catch (SQLException ex) { databaseError(session.player, ex); return false; }
+            return network.isReady() && de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(
+                    session.player, de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE);
+        }
+        if (!network.isReady()) return false;
+        var data = network.metadata(session.player, address, session.sharedOnly);
+        if (data == null) return false;
+        String server = data.serverId();
+        return server == null || network.worlds(session.player).stream()
+                .anyMatch(world -> server.equals(world.serverId()) && world.online());
+    }
+
     void dial(Session session) {
-        if (!valid(session) || session.loading || session.selected == null || !visibleAddresses(session).contains(session.selected)) return;
-        if (session.restrictedAddresses.contains(session.selected)) return;
-        if (!network.gateView(session.gateId).state().equals("IDLE")) return;
+        if (!valid(session) || !canDial(session)) return;
+        if (!session.selected.equals(session.manualTarget) && (!visibleAddresses(session).contains(session.selected)
+                || addressBook == null || !(addressBook.knownAddresses(session.player).contains(session.selected)
+                || addressBook.sharedFromFaction(session.player).contains(session.selected)))) return;
+        var view = network.gateView(session.gateId);
+        if (!view.ready() || !view.state().equals("IDLE")) return;
         dialAddress(session.player, session.gateId, session.selected);
         session.overlay.update();
     }
 
     void discover(Session session) {
-        if (discovery == null || !valid(session) || session.loading) return;
+        if (discovery == null || !valid(session) || session.loading
+                || session.overlay instanceof SectorOverlay overlay && !overlay.localWorld()) return;
         if (!network.gateView(session.gateId).ready()
                 || !network.gateView(session.gateId).state().equals("IDLE")) return;
         discovery.attempt(session.player, session.gateId);
     }
 
     boolean hasDiscoveryTargets(Session session) {
-        try { return discovery != null && discovery.hasAvailable(session.player, session.gateId); }
+        try {
+            if (discovery == null) return false;
+            long next = discovery.cooldownUntil(session.player);
+            long remaining = next - System.currentTimeMillis();
+            if (remaining > 0) {
+                if (session.cooldown != next) {
+                    session.cooldown = next;
+                    // Do not retain the map or the player for a potentially long cooldown.
+                    String uid = session.uid;
+                    plugin.executeDelayed(remaining / 1000f + .1f, () -> cooldownEnded(uid, next));
+                }
+                return false;
+            }
+            return discovery.hasAvailable(session.player, session.gateId);
+        }
         catch (SQLException ex) {
             OZStargate.logger().warn("Cannot read Stargate discovery availability: " + ex.getMessage());
             return false;
+        }
+    }
+
+    private void cooldownEnded(String uid, long deadline) {
+        Session current = sessions.get(uid);
+        if (current != null && current.cooldown == deadline && valid(current)) {
+            current.cooldown = 0;
+            current.overlay.updateDiscovery();
         }
     }
 
@@ -370,53 +430,39 @@ public final class DhdService {
     }
 
     void manual(Session session) {
-        if (!valid(session) || StargatePlayerPluginSettings.streamerMode(session.player)) return;
-        Player player = session.player;
-        String source = session.gateId;
-        close(session);
-        plugin.executeDelayed(.1f, () -> {
-            if (!player.isConnected()) return;
-            if (StargatePlayerPluginSettings.streamerMode(player)) return;
-            showInputDialog(player, i18n.get("tc.stargate.dhd.manual_title", player),
-                    i18n.get("tc.stargate.dhd.manual_prompt", player), "", answer -> {
-                        if (!player.isConnected() || answer == null || answer.isBlank()
-                                || StargatePlayerPluginSettings.streamerMode(player)) return;
-                        String target = answer.trim().toUpperCase(Locale.ROOT);
-                        if (!target.matches("[A-Z0-9]{16}") || target.equals(network.localAddress(source))
-                                || target.equals(network.globalAddress(source))) {
-                            player.sendTextMessage(i18n.get("tc.stargate.dhd.manual_invalid", player)); return;
-                        }
-                        try {
-                            if (!gates.exists(source) || !nearSource(player, session)) { player.sendTextMessage(i18n.get("tc.stargate.dhd.unavailable", player)); return; }
-                            dialAddress(player, source, target);
-                        } catch (SQLException ex) { databaseError(player, ex); }
-                    });
+        if (StargatePlayerPluginSettings.streamerMode(session.player)) return;
+        input(session, "manual_title", "manual_prompt", "", answer -> {
+            if (answer.isBlank() || StargatePlayerPluginSettings.streamerMode(session.player)) return;
+            String target = answer.trim().toUpperCase(Locale.ROOT);
+            if (!target.matches("[A-Z0-9]{16}") || target.equals(session.own)
+                    || target.equals(network.globalAddress(session.gateId))) {
+                session.player.sendTextMessage(text(session, "manual_invalid"));
+                return;
+            }
+            session.selected = session.manualTarget = target;
+            session.overlay.update();
         });
     }
 
+    void copy(Session session, String address) {
+        if (address == null || !valid(session)) return;
+        Runnable show = () -> {
+            if (address.equals(session.own) || address.equals(session.selected))
+                input(session, "copy", "copy_prompt", address, ignored -> { });
+        };
+        if (StargatePlayerPluginSettings.streamerMode(session.player))
+            confirm(session, "copy", "copy_warning", show);
+        else show.run();
+    }
+
     void editAlias(Session session) {
-        if (!valid(session) || !session.player.isAdmin()) return;
-        Player player = session.player;
-        String source = session.gateId;
-        String current = network.gateAlias(source);
-        close(session);
-        plugin.executeDelayed(.1f, () -> {
-            if (!player.isConnected()) return;
-            showInputDialog(player, i18n.get("tc.stargate.dhd.alias_title", player),
-                    i18n.get("tc.stargate.dhd.alias_prompt", player), safePrefill(player, current),
-                    answer -> {
-                        if (!player.isConnected() || answer == null) return;
-                        try {
-                            if (!gates.exists(source) || !nearSource(player, session)) {
-                                tell(player, "unavailable"); return;
-                            }
-                            network.setGateAlias(player, source, answer.isBlank() ? "-" : answer);
-                            plugin.executeDelayed(.1f, () -> {
-                                if (player.isConnected()) open(player, source, session.binding);
-                            });
-                        } catch (SQLException ex) { databaseError(player, ex); }
-                    });
-        });
+        if (!session.player.isAdmin()) return;
+        input(session, "alias_title", "alias_prompt", safePrefill(session.player, network.gateAlias(session.gateId)),
+                answer -> {
+                    if (!session.player.isAdmin()) return;
+                    network.setGateAlias(session.player, session.gateId, answer.isBlank() ? "-" : answer);
+                    addressesChanged();
+                });
     }
 
     boolean isEntryAddress(String address) {
@@ -424,57 +470,48 @@ public final class DhdService {
     }
 
     void selectEntryGate(Session session) {
-        if (!valid(session) || !session.player.isAdmin() || session.entryGate) return;
-        Player player = session.player;
-        String gateId = session.gateId;
-        close(session);
-        plugin.executeDelayed(.1f, () -> {
-            if (!player.isConnected()) return;
-            player.showMessageBox(MessageBoxButtons.Yes_No,
-                    i18n.get("tc.stargate.dhd.entry_gate_title", player),
-                    i18n.get("tc.stargate.dhd.entry_gate_confirm", player), 0,
-                    answer -> plugin.enqueue(() -> {
-                        if (!player.isConnected() || !player.isAdmin() || answer != 0) return;
-                        try {
-                            if (!gates.exists(gateId) || !nearSource(player, session)) { tell(player, "unavailable"); return; }
-                            gates.setEntryGate(gateId);
-                            network.syncEntryGate();
-                            addressesChanged();
-                            plugin.executeDelayed(.1f, () -> { if (player.isConnected()) open(player, gateId, session.binding); });
-                        } catch (SQLException ex) { databaseError(player, ex); }
-                    }));
+        if (!session.player.isAdmin() || session.entryGate) return;
+        confirm(session, "entry_gate_title", "entry_gate_confirm", () -> {
+            if (!session.player.isAdmin()) return;
+            try {
+                gates.setEntryGate(session.gateId);
+                network.syncEntryGate();
+                addressesChanged();
+            } catch (SQLException ex) { databaseError(session.player, ex); }
         });
     }
 
     void toggleStartGate(Session session) {
-        if (!valid(session) || !session.player.isAdmin()) return;
-        Player player = session.player;
-        String gateId = session.gateId;
+        if (!session.player.isAdmin()) return;
         boolean next = !session.startGate;
-        AtomicBoolean handled = new AtomicBoolean();
-        close(session);
-        plugin.executeDelayed(.1f, () -> {
-            if (!player.isConnected()) return;
-            player.showMessageBox(MessageBoxButtons.Yes_No,
-                    i18n.get("tc.stargate.dhd.start_gate_title", player),
-                    i18n.get(next ? "tc.stargate.dhd.start_gate_enable" : "tc.stargate.dhd.start_gate_disable", player),
-                    0, answer -> plugin.enqueue(() -> {
-                        if (!handled.compareAndSet(false, true) || !player.isConnected() || answer != 0) return;
-                        try {
-                            if (!gates.exists(gateId) || !nearSource(player, session)) { tell(player, "unavailable"); return; }
-                            gates.setStartGate(gateId, next);
-                            plugin.executeDelayed(.1f, () -> { if (player.isConnected()) open(player, gateId, session.binding); });
-                        } catch (SQLException ex) { databaseError(player, ex); }
-                    }));
+        confirm(session, "start_gate_title", next ? "start_gate_enable" : "start_gate_disable", () -> {
+            if (!session.player.isAdmin()) return;
+            try {
+                gates.setStartGate(session.gateId, next);
+                addressesChanged();
+            } catch (SQLException ex) { databaseError(session.player, ex); }
         });
     }
 
-    private boolean nearSource(Player player, Session session) throws SQLException {
-        if (session.binding == null) return modelValidator.test(player, session.gateId);
-        DhdStore.ObjectKey key = session.binding.object();
-        ObjectElement object = World.getObject(key.id(), key.x(), key.y(), key.z());
-        return matches(session.binding, object) && near(player.getPosition(), object.getWorldPosition(), 4)
-                && session.binding.equals(store.find(key));
+    private String text(Session session, String key) {
+        return i18n.get(key.startsWith("tc.") ? key : "tc.stargate.dhd." + key, session.player);
+    }
+
+    private void confirm(Session session, String title, String prompt, Runnable action) {
+        if (!valid(session)) return;
+        Object token = new Object();
+        inputDialogs.put(session.uid, token);
+        session.player.showMessageBox(MessageBoxButtons.Yes_No, text(session, title), text(session, prompt), 0,
+                answer -> plugin.enqueue(() -> {
+                    if (inputDialogs.remove(session.uid, token) && answer == 0 && valid(session)) action.run();
+                }));
+    }
+
+    private void input(Session session, String title, String prompt, String value, Consumer<String> action) {
+        if (!valid(session)) return;
+        showInputDialog(session.player, text(session, title), text(session, prompt), value, answer -> {
+            if (answer != null && valid(session)) action.accept(answer);
+        });
     }
 
     private void dialAddress(Player player, String source, String target) {
@@ -506,10 +543,14 @@ public final class DhdService {
     }
 
     public void streamerModeChanged(Player player) {
+        Session session = sessions.get(player.getUID());
         if (inputDialogs.remove(player.getUID()) != null && player.isConnected()) {
             player.closeAllActiveUIWindows();
+            if (session != null) {
+                player.removeUIElement(session.overlay);
+                player.addUIElement(session.overlay, UITarget.Modal);
+            }
         }
-        Session session = sessions.get(player.getUID());
         if (session == null) return;
         session.search = "";
         session.page = 0;
@@ -542,11 +583,33 @@ public final class DhdService {
     }
 
     private void updateViews() {
-        for (Session session : new ArrayList<>(sessions.values())) if (valid(session)) session.overlay.update();
+        for (Session session : new ArrayList<>(sessions.values())) if (valid(session)) {
+            session.overlay.statusChanged();
+            countdown(session);
+        }
+    }
+
+    void countdown(Session session) {
+        long deadline = network.closingAtNanos(session.gateId);
+        if (session.ticking || !(session.overlay instanceof SectorOverlay overlay)
+                || deadline == 0 || deadline <= System.nanoTime()) return;
+        session.ticking = true;
+        plugin.executeDelayed(.5f, () -> {
+            session.ticking = false;
+            if (!valid(session)) return;
+            overlay.countdown();
+            countdown(session);
+        });
+    }
+
+    public void zoom(net.risingworld.api.events.player.ui.PlayerUIZoomViewChangeEvent event) {
+        Session session = sessions.get(event.getPlayer().getUID());
+        if (session != null && session.overlay instanceof SectorOverlay overlay) overlay.zoom(event);
     }
 
     void close(Session session) {
         if (!sessions.remove(session.uid, session)) return;
+        inputDialogs.remove(session.uid);
         if (session.player.isConnected()) session.overlay.dismiss();
     }
 
@@ -558,7 +621,9 @@ public final class DhdService {
 
     public void close() {
         for (Session session : new ArrayList<>(sessions.values())) close(session);
-        selections.clear(); reopening.clear(); inputDialogs.clear(); network.setStateObserver(() -> { });
+        selections.clear(); reopening.clear(); inputDialogs.clear();
+        network.setStateObserver(() -> { });
+        network.setMetadataObserver(() -> { });
     }
 
     private static boolean matches(DhdStore.Binding binding, ObjectElement object) {

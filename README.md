@@ -10,7 +10,29 @@ Players can hide the Stargate shortcut in the plugin settings. It remains visibl
 
 Rising World Stargate plugin adapted from `rw-plugin-maven-template`. Players travel through local gates or, when administrators enable it, between trusted servers. The Tools UI, JSON settings, DE/EN i18n, Info/Status, optional bridges, and single-listener entry point remain in place.
 
-The DHD can show a player's private names before administrator aliases, network addresses and local addresses in the new **Own** display mode. Players in a faction can share discovered gates from this server with that faction, either individually or with **Share all**. Shared addresses are read from the local world database and are never sent to the relay. Membership is checked when the book is shown; a faction change does not carry shares into the new faction.
+The sector DHD opens on the local gate. Drag to pan and use the mouse wheel to zoom.
+Choose a world without changing your destination. Cyan marks the source, gold the
+target, and a star an entry gate. The dashed square extends the configured number of
+sectors on each axis, including its corners, clipped at the world limit.
+Toggle the world list or floating legend with the map buttons. Press Escape
+to close the DHD. The countdown turns red for the final ten seconds. Question marks reveal nothing about gate occupancy.
+The independent fallback can still find a gate beyond that radius. Select gates
+without coordinates in the bottom strip. Older relays may leave their world unknown.
+
+Personal names take priority over aliases and addresses. Click the destination heading
+to edit its private name. Manual input selects a destination before dialing. The
+PluginAPI has no direct client clipboard method. The copy buttons open a prefilled
+field for selecting text and pressing Ctrl+C. Edits are discarded. Streamer mode
+requires confirmation before revealing the address in this field.
+
+Faction members can share an individually learned address or the learned addresses
+of the displayed world, including gates without coordinates. The world button
+adds missing shares. Once all eligible addresses are shared it revokes your
+shares in that world. Revoking local shares also disables automatic local
+sharing. Your book and other members’ shares are preserved.
+Remote grants require network consent and stay scoped to the current network and
+faction. The legacy automatic share-all setting continues to cover local gates only.
+Switch to the legacy DHD or change world-list visibility in personal settings.
 
 ## Inventory custody
 
@@ -142,9 +164,9 @@ administrator supplied content; verify rights before distribution.
 
 ## Installation and compatibility
 
-Requires OZ Tools 0.42.0 and the Rising World Unity API 0.9.4.5 baseline. Extract the release ZIP into Plugins, preserving world settings and SQLite databases during updates. Configure OZ Stargate Network 0.6.0 and a reachable advertised game-server address for alias synchronization, network addresses and server-scoped network-code migration. Upgrade the relay before the plugin. Network codes group servers but do not authenticate them. Administrators can use an unpredictable `networkCode.override` to isolate a network. Back up both player and plugin databases before rollback; never restore only one side of an in-flight transfer.
+Requires OZ Tools 0.42.0 and the Rising World Unity API 0.9.4.5 baseline. Extract the release ZIP into Plugins, preserving world settings and SQLite databases during updates. Configure OZ Stargate Network 0.7.0 and a reachable advertised game-server address for alias synchronization, network addresses and server-scoped network-code migration. Upgrade the relay before the plugin. Network codes group servers but do not authenticate them. Administrators can use an unpredictable `networkCode.override` to isolate a network. Back up both player and plugin databases before rollback; never restore only one side of an in-flight transfer.
 
-The DHD shows gate aliases by default. Players may choose local or network addresses in personal plugin settings; a known local address is the fallback. The DHD network-gate filter is enabled by default and remembers each player's choice in their plugin settings. Admins can set an alias with the DHD pencil button and mark a gate as a start gate with the confirmed I/O switch. Start-gate flags remain in the world's plugin database and are not sent to the relay.
+The legacy DHD shows gate aliases by default. Players may choose local or network addresses in personal plugin settings; a known local address is the fallback. The DHD network-gate filter is enabled by default and remembers each player's choice in their plugin settings. Admins can set an alias with the DHD pencil button and mark a gate as a start gate with the confirmed I/O switch. Start-gate flags remain in the world's plugin database and are not sent to the relay.
 
 The DHD star lets an administrator designate one server Entry Gate. Without a
 valid selection, the gate in sector 0.0 is selected when available. Deleting the

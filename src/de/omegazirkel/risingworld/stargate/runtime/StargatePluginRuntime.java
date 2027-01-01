@@ -137,7 +137,7 @@ public final class StargatePluginRuntime {
         DiscordEvents discordEvents = new DiscordEvents(plugin, settings, gates, i18n);
         network.setDiscordEvents(discordEvents);
         addressBook = new AddressBookService(plugin, settings, i18n, addressBookStore,
-                consoles, dhdModelStore, gates, network);
+                consoles, dhdModelStore, gates, network, visualStore);
         network.setAddressBook(addressBook);
         travelVideo = new TravelVideoRoute(plugin, settings);
         travelScreen = new TravelScreenService(plugin, travelVideo::videoUrl);
@@ -152,6 +152,7 @@ public final class StargatePluginRuntime {
         dhd = new DhdService(plugin, consoles, gates, network, localDial, i18n);
         dhd.setAddressBook(addressBook);
         addressBook.setChanged(dhd::addressesChanged);
+        addressBook.setFactionCheck(dhd::checkFaction);
         try {
             dhdModels = new DhdModelService(plugin, dhdModelStore, gates, dhd,
                     new DhdModelAssets(plugin), i18n, network);

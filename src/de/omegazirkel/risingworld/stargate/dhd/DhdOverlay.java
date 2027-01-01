@@ -8,7 +8,7 @@ import de.omegazirkel.risingworld.tools.ui.AdvancedButton;
 import de.omegazirkel.risingworld.tools.ui.AdvancedButtonFactory;
 import de.omegazirkel.risingworld.tools.ui.AdvancedBaseButton;
 import de.omegazirkel.risingworld.tools.ui.AdvancedButtonState;
-import de.omegazirkel.risingworld.tools.ui.BasePluginOverlay;
+
 import net.risingworld.api.ui.UILabel;
 import net.risingworld.api.ui.UIElement;
 import net.risingworld.api.ui.style.Pivot;
@@ -17,7 +17,7 @@ import net.risingworld.api.ui.style.TextAnchor;
 import net.risingworld.api.ui.style.Unit;
 
 /** Uses the standard Tools modal, buttons and lifecycle. */
-final class DhdOverlay extends BasePluginOverlay {
+final class DhdOverlay extends DhdPanel {
     private static final int LOCAL_BORDER = 0x286B43FF;
     private static final int REMOTE_BORDER = 0xD47A22FF;
     private static final int SHARED_BORDER = 0x3979E0FF;
@@ -51,7 +51,7 @@ final class DhdOverlay extends BasePluginOverlay {
     private final AdvancedButton personalName;
 
     DhdOverlay(DhdService.Session session, DhdService service, GateNetworkClient network, I18n i18n) {
-        super(session.player, player -> { });
+        super(session.player);
         this.session = session; this.service = service; this.network = network; this.i18n = i18n;
         rebuild();
         // BasePluginOverlay adds the header title before its other controls.
@@ -157,6 +157,8 @@ final class DhdOverlay extends BasePluginOverlay {
     @Override protected I18n t() { return i18n; }
     private String text(String key) { return i18n.get("tc.stargate.dhd." + key, uiPlayer); }
     @Override protected String titleText() {
+        if (session.personalNames.containsKey(session.own))
+            return text("title").replace("PH_GATE", service.label(session, session.own));
         String alias = network.gateAlias(session.gateId);
         if (StargatePlayerPluginSettings.streamerMode(session.player))
             return text("title").replace("PH_GATE", GatePresentation.label(i18n, session.player, null, alias));
@@ -210,9 +212,9 @@ final class DhdOverlay extends BasePluginOverlay {
         boolean streamer = StargatePlayerPluginSettings.streamerMode(session.player);
         status.setText(text("state_" + state) + (view.peerGateId().isEmpty() ? ""
                 : " · " + network.gateLabel(session.player, view.peerGateId())));
-        selection.setText(session.loading ? text("loading") : session.failed ? text("load_failed")
-                : visible.isEmpty() ? text("empty") : session.selected == null ? text("choose")
-                : text("selected").replace("PH_GATE", streamer ? streamerLabel(session.selected) : session.selected));
+        selection.setText(session.loading ? text("loading") : session.failed && session.selected == null ? text("load_failed")
+                : visible.isEmpty() && session.selected == null ? text("empty") : session.selected == null ? text("choose")
+                : text("selected").replace("PH_GATE", service.label(session, session.selected)));
         for (int i = 0; i < chevrons.length; i++) {
             boolean lit = view.ready() && (view.state().equals("OPEN") || i < view.chevrons());
             chevrons[i].setBackgroundColor(lit ? 0xBD8E36FF : 0x252525FF);
@@ -250,7 +252,7 @@ final class DhdOverlay extends BasePluginOverlay {
         manual.setTextTooltip(streamer ? i18n.get("tc.stargate.streamer.address_hidden", uiPlayer) : "");
         available(manual, !streamer && !session.loading && view.ready() && view.state().equals("IDLE"));
         available(dial, !session.loading && view.ready() && view.state().equals("IDLE") && session.selected != null
-                && !session.restrictedAddresses.contains(session.selected));
+                && service.canDial(session));
         updateDiscovery(view);
         share.setVisible(service.hasFaction(session));
         share.setState(!session.loading && service.canShare(session)

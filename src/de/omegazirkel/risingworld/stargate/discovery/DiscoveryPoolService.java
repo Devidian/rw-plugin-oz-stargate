@@ -47,7 +47,8 @@ public final class DiscoveryPoolService implements AutoCloseable {
     public List<SectorAddress> sectors(String sourceGateId) throws SQLException {
         if (store.prune(sourceGateId, settings.discoveryRadiusSectors)) availabilityObserver.run();
         int maxSector = Server.getMaxSector();
-        return store.sectors(sourceGateId).stream().filter(sector -> sector.isWithinLimit(maxSector)).toList();
+        DiscoveryArea area = new DiscoveryArea(sectors.addressOf(sourceGateId), settings.discoveryRadiusSectors, maxSector);
+        return store.sectors(sourceGateId).stream().filter(area::canSearch).toList();
     }
 
     public List<DiscoveryCandidateStore.Chunk> chunks(String sourceGateId, SectorAddress sector)
@@ -88,8 +89,8 @@ public final class DiscoveryPoolService implements AutoCloseable {
         int radius = settings.discoveryRadiusSectors;
         if (store.prune(source, radius)) availabilityObserver.run();
         replenishKnown(source, origin, radius, maxSector);
-        List<SectorAddress> known = store.sectors(source).stream()
-                .filter(sector -> sector.isWithinLimit(maxSector)).toList();
+        DiscoveryArea area = new DiscoveryArea(origin, radius, maxSector);
+        List<SectorAddress> known = store.sectors(source).stream().filter(area::canSearch).toList();
         if (known.size() >= SECTORS_PER_GATE) return;
 
         Set<SectorAddress> unavailable = new HashSet<>(known);

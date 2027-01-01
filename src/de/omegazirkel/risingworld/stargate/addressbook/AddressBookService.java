@@ -17,6 +17,7 @@ import de.omegazirkel.risingworld.stargate.dhd.DhdModelStore;
 import de.omegazirkel.risingworld.stargate.dhd.DhdStore;
 import de.omegazirkel.risingworld.stargate.network.GateNetworkClient;
 import de.omegazirkel.risingworld.stargate.network.LocalGateStore;
+import de.omegazirkel.risingworld.stargate.visual.GateVisualStore;
 import de.omegazirkel.risingworld.tools.I18n;
 import de.omegazirkel.risingworld.tools.bridge.FactionBridge;
 import net.risingworld.api.Server;
@@ -35,13 +36,16 @@ public final class AddressBookService implements AutoCloseable {
     private final AddressBookStore store;
     private final DhdStore objects;
     private final DhdModelStore models;
+    private final GateVisualStore visuals;
     private final LocalGateStore gates;
     private final GateNetworkClient network;
     private final FactionBridge factions;
     private final Map<String, Vector3i> lastChunks = new HashMap<>();
     private final Map<String, String> lastCodes = new HashMap<>();
+    private final Map<String, Long> metadataRetries = new HashMap<>();
     private final Set<String> syncing = new HashSet<>();
     private final Map<String, List<Consumer<Boolean>>> syncWaiters = new HashMap<>();
+    private Consumer<Player> factionCheck = player -> { };
     private Runnable changed = () -> { };
     private Predicate<String> discoveryAllowed = uid -> true;
     private boolean closed;
@@ -49,12 +53,14 @@ public final class AddressBookService implements AutoCloseable {
 
     public AddressBookService(OZStargate plugin, PluginSettings settings, I18n i18n,
             AddressBookStore store, DhdStore objects, DhdModelStore models, LocalGateStore gates,
-            GateNetworkClient network) {
+            GateNetworkClient network, GateVisualStore visuals) {
         this.plugin = plugin; this.settings = settings; this.i18n = i18n; this.store = store;
         this.objects = objects; this.models = models; this.gates = gates; this.network = network;
+        this.visuals = visuals;
         this.factions = new FactionBridge(plugin);
     }
 
+    public void setFactionCheck(Consumer<Player> check) { factionCheck = check; }
     public void setChanged(Runnable observer) { changed = observer; }
     public void setDiscoveryAllowed(Predicate<String> allowed) { discoveryAllowed = allowed; }
     public void start() { plugin.executeDelayed(1f, this::tick); }
@@ -137,6 +143,14 @@ public final class AddressBookService implements AutoCloseable {
         return local == null ? store.gateIdByAddress(code(), address) : local;
     }
 
+    /** Address-book membership is checked independently of the shared network gate cache. */
+    public String visibleRemoteId(Player player, String address, Set<String> authorizedShares) throws SQLException {
+        String id = store.gateIdByAddress(code(), address);
+        if (id == null) id = address;
+        return authorizedShares.contains(address) || entryAddresses.containsKey(id)
+                || store.knows(code(), player.getUID(), id) ? id : null;
+    }
+
     public String personalName(Player player, String address) {
         if (player == null || !knownAddresses(player).contains(address)) return null;
         try { String id = gateId(address); return id == null ? null : store.personalName(player.getUID(), id); }
@@ -149,7 +163,11 @@ public final class AddressBookService implements AutoCloseable {
         catch (SQLException ex) { error(ex); }
     }
 
-    public boolean hasFaction(Player player) { return player != null && factions.factionIdForPlayer(player.getDbID()) != null; }
+    public Integer factionId(Player player) {
+        return player == null ? null : factions.factionIdForPlayer(player.getDbID());
+    }
+
+    public boolean hasFaction(Player player) { return factionId(player) != null; }
 
     public boolean allShared(Player player) {
         if (player == null) return false;
@@ -159,27 +177,77 @@ public final class AddressBookService implements AutoCloseable {
         catch (SQLException ex) { error(ex); return false; }
     }
 
-    public boolean sharedOwn(Player player, String address) {
-        if (player == null || !knownAddresses(player).contains(address)) return false;
-        Integer faction = factions.factionIdForPlayer(player.getDbID());
-        if (faction == null) return false;
+    public record DhdDetails(Map<String, String> names, Set<String> shareable, Set<String> shared) {}
+
+    // Build once per address snapshot. Transient entry points and faction grants are not discoveries.
+    public DhdDetails dhdDetails(Player player, Set<String> visible) {
+        Map<String, String> names = new HashMap<>();
+        Set<String> shareable = new HashSet<>(), shared = new HashSet<>();
         try {
-            String id = gateId(address);
-            return id != null && gates.exists(id) && store.shared(player.getDbID(), faction, id);
-        } catch (SQLException ex) { error(ex); return false; }
+            Integer faction = factions.factionIdForPlayer(player.getDbID());
+            Set<String> learned = learned(player);
+            Set<String> grants = faction == null ? Set.of()
+                    : store.sharedKeys(player.getDbID(), player.getUID(), faction);
+            for (String address : visible) {
+                String id = gateId(address);
+                if (id == null) continue;
+                String name = store.personalName(player.getUID(), id);
+                if (name != null && !name.isBlank()) names.put(address, name);
+                if (faction == null || !learned.contains(id)) continue;
+                shareable.add(address);
+                if (grants.contains(shareKey(id))) shared.add(address);
+            }
+        } catch (SQLException ex) { error(ex); }
+        return new DhdDetails(Map.copyOf(names), Set.copyOf(shareable), Set.copyOf(shared));
     }
 
+    private Set<String> learned(Player player) throws SQLException {
+        Set<String> learned = new HashSet<>(store.knownLocal(player.getUID()));
+        if (settings.networkEnabled && de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
+                de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE))
+            learned.addAll(store.known(code(), player.getUID()));
+        return learned;
+    }
+
+    private String shareKey(String id) throws SQLException {
+        return gates.exists(id) ? id : remotePrefix() + id;
+    }
+
+    private String remotePrefix() { return remotePrefix(code()); }
+
+    static String remotePrefix(String code) { return "remote:" + code.length() + ":" + code + ":"; }
+
     public void toggleShare(Player player, String address) {
-        if (player == null || !knownAddresses(player).contains(address)) return;
-        Integer faction = factions.factionIdForPlayer(player.getDbID());
-        if (faction == null) return;
+        Integer faction = factionId(player);
+        if (faction == null || address == null) return;
         try {
             String id = gateId(address);
-            if (id == null || !gates.exists(id)) return;
-            boolean enabled = !store.shared(player.getDbID(), faction, id);
-            store.setShare(player.getDbID(), player.getUID(), faction, id, enabled);
+            if (id == null || !learned(player).contains(id)) return;
+            if (gates.exists(id) && store.allShared(player.getDbID(), faction)) return;
+            String key = shareKey(id);
+            boolean shared = store.sharedKeys(player.getDbID(), player.getUID(), faction).contains(key);
+            store.setShare(player.getDbID(), player.getUID(), faction, key, !shared);
             changed.run();
         } catch (SQLException ex) { error(ex); }
+    }
+
+    /** Recheck learned gates and faction membership against the live book before applying a world action. */
+    public int shareWorld(Player player, List<String> addresses, boolean localWorld, boolean revoke) {
+        Integer faction = factionId(player);
+        if (faction == null) return -1;
+        try {
+            Set<String> learned = learned(player);
+            Set<String> keys = new HashSet<>();
+            for (String address : addresses) {
+                String id = gateId(address);
+                if (id != null && learned.contains(id) && gates.exists(id) == localWorld)
+                    keys.add(shareKey(id));
+            }
+            if (keys.isEmpty() || !faction.equals(factionId(player))) return -1;
+            int count = store.setWorldShares(player.getDbID(), player.getUID(), faction, keys, localWorld, revoke);
+            changed.run();
+            return count;
+        } catch (SQLException ex) { error(ex); return -1; }
     }
 
     public void toggleAll(Player player) {
@@ -200,20 +268,22 @@ public final class AddressBookService implements AutoCloseable {
         Integer faction = factions.factionIdForPlayer(player.getDbID());
         if (faction == null) return List.of();
         Set<String> addresses = new HashSet<>();
-        Map<String, List<String>> knownByOwner = new HashMap<>();
+        Map<String, Set<String>> knownByOwner = new HashMap<>();
         for (AddressBookStore.Share share : store.shares(faction)) {
             if (share.ownerDbId() == player.getDbID() || !faction.equals(factions.factionIdForPlayer(share.ownerDbId()))) continue;
-            List<String> ownerKnown = knownByOwner.get(share.ownerUid());
+            Set<String> ownerKnown = knownByOwner.get(share.ownerUid());
             if (ownerKnown == null) {
-                ownerKnown = !settings.networkEnabled || !de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
-                        de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE)
-                        ? store.knownLocal(share.ownerUid()) : store.known(code(), share.ownerUid());
+                ownerKnown = new HashSet<>(store.knownLocal(share.ownerUid()));
+                if (settings.networkEnabled && de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
+                        de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.STARGATE))
+                    ownerKnown.addAll(store.known(code(), share.ownerUid()));
                 knownByOwner.put(share.ownerUid(), ownerKnown);
             }
-            List<String> ids = share.all() ? ownerKnown : List.of(share.gateId());
-            for (String id : ids) {
-                if (!gates.exists(id) || !ownerKnown.contains(id)) continue;
-                String address = gates.localAddress(id);
+            boolean remote = !share.all() && share.gateId().startsWith(remotePrefix());
+            String key = remote ? share.gateId().substring(remotePrefix().length()) : share.gateId();
+            for (String id : share.all() ? ownerKnown : Set.of(key)) {
+                if (!ownerKnown.contains(id) || remote == gates.exists(id)) continue;
+                String address = remote ? store.address(code(), id) : gates.localAddress(id);
                 if (address != null) addresses.add(address);
             }
         }
@@ -341,6 +411,7 @@ public final class AddressBookService implements AutoCloseable {
 
     public void disconnect(Player player) {
         lastChunks.remove(player.getUID()); lastCodes.remove(player.getUID()); syncing.remove(player.getUID());
+        metadataRetries.remove(player.getUID());
         syncWaiters.remove(player.getUID());
     }
 
@@ -349,29 +420,55 @@ public final class AddressBookService implements AutoCloseable {
         if (!discoveryAllowed.test(player.getUID())) return;
         Vector3i chunk = ChunkUtils.getChunkPosition(player.getPosition());
         String code = code(), uid = player.getUID();
-        if (chunk == null || (chunk.equals(lastChunks.get(uid)) && code.equals(lastCodes.get(uid)))) return;
-        lastChunks.put(player.getUID(), chunk);
+        if (chunk == null) return;
+        boolean entered = !chunk.equals(lastChunks.get(uid)) || !code.equals(lastCodes.get(uid));
+        if (!entered && System.nanoTime() < metadataRetries.getOrDefault(uid, Long.MAX_VALUE)) return;
+        lastChunks.put(uid, chunk);
         lastCodes.put(uid, code);
         try {
+            boolean retry = false;
             for (DhdStore.Binding binding : objects.inChunk(chunk.x, chunk.y, chunk.z)) {
                 ObjectElement object = World.getObject(binding.object().id(), chunk.x, chunk.y, chunk.z);
                 if (object != null && object.isValid() && object.getCreationDate() == binding.createdAt()
-                        && object.getTypeID() == binding.type()) discover(player, binding.gateId());
+                        && object.getTypeID() == binding.type()) {
+                    if (entered) discover(player, binding.gateId());
+                    if (!collectMetadata(binding.gateId())) retry = true;
+                }
             }
             for (DhdModelPlacement model : models.all()) {
                 Vector3i modelChunk = ChunkUtils.getChunkPosition(model.x(), model.y(), model.z());
-                if (modelChunk != null && modelChunk.equals(chunk) && gates.exists(model.gateId()))
-                    discover(player, model.gateId());
+                if (modelChunk != null && modelChunk.equals(chunk) && gates.exists(model.gateId())) {
+                    if (entered) discover(player, model.gateId());
+                    if (!collectMetadata(model.gateId())) retry = true;
+                }
             }
+            if (retry) metadataRetries.put(uid, System.nanoTime() + 15_000_000_000L);
+            else metadataRetries.remove(uid);
         } catch (SQLException ex) { lastChunks.remove(uid); lastCodes.remove(uid); error(ex); }
+    }
+
+    private boolean collectMetadata(String gateId) throws SQLException {
+        var position = visuals.position(gateId);
+        if (position == null) {
+            var gate = gates.gate(gateId);
+            if (gate == null) return true;
+            position = gate.position();
+        }
+        return network.collectMetadata(gateId, position);
     }
 
     private void tick() {
         if (closed) return;
-        for (Player player : Server.getAllPlayers()) check(player);
+        for (Player player : Server.getAllPlayers()) {
+            check(player);
+            factionCheck.accept(player);
+        }
         plugin.executeDelayed(1f, this::tick);
     }
 
     private static void error(SQLException ex) { OZStargate.logger().error("Stargate address book database failure: " + ex.getMessage()); }
-    @Override public void close() { closed = true; lastChunks.clear(); lastCodes.clear(); syncing.clear(); syncWaiters.clear(); }
+    @Override public void close() {
+        closed = true;
+        lastChunks.clear(); lastCodes.clear(); metadataRetries.clear(); syncing.clear(); syncWaiters.clear();
+    }
 }

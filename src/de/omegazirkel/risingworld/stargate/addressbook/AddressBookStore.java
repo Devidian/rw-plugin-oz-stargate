@@ -7,6 +7,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /** World-local per-player cache. Relay snapshots replace synced rows on reconnect. */
 public final class AddressBookStore {
@@ -48,6 +50,16 @@ public final class AddressBookStore {
     }
 
     public synchronized List<String> known(String code, String uid) throws SQLException { return list(code, uid, false); }
+
+    synchronized boolean knows(String code, String uid, String gateId) throws SQLException {
+        try (PreparedStatement statement = database.prepareStatement(
+                "SELECT 1 FROM stargate_address_book WHERE network_code=? AND player_uid=? AND gate_id=?")) {
+            statement.setString(1, code);
+            statement.setString(2, uid);
+            statement.setString(3, gateId);
+            try (ResultSet rows = statement.executeQuery()) { return rows.next(); }
+        }
+    }
     public synchronized List<String> pending(String code, String uid) throws SQLException { return list(code, uid, true); }
 
     public synchronized List<String> knownLocal(String uid) throws SQLException {
@@ -249,9 +261,73 @@ public final class AddressBookStore {
         return result;
     }
 
+    synchronized Set<String> sharedKeys(int ownerDbId, String ownerUid, int factionId) throws SQLException {
+        Set<String> keys = new HashSet<>();
+        try (PreparedStatement query = database.prepareStatement("""
+                SELECT gate_id FROM stargate_faction_shares
+                WHERE owner_db_id=? AND owner_uid=? AND faction_id=?
+                """)) {
+            query.setInt(1, ownerDbId);
+            query.setString(2, ownerUid);
+            query.setInt(3, factionId);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) keys.add(rows.getString(1));
+            }
+        }
+        if (ownsAutomaticShare(ownerDbId, ownerUid, factionId)) keys.addAll(knownLocal(ownerUid));
+        return keys;
+    }
+
+    private boolean ownsAutomaticShare(int ownerDbId, String ownerUid, int factionId) throws SQLException {
+        try (PreparedStatement query = database.prepareStatement("""
+                SELECT 1 FROM stargate_faction_share_all WHERE owner_db_id=? AND owner_uid=? AND faction_id=?
+                """)) {
+            query.setInt(1, ownerDbId);
+            query.setString(2, ownerUid);
+            query.setInt(3, factionId);
+            try (ResultSet rows = query.executeQuery()) { return rows.next(); }
+        }
+    }
+
+    synchronized int setWorldShares(int ownerDbId, String ownerUid, int factionId, Set<String> keys,
+            boolean localWorld, boolean revoke) throws SQLException {
+        boolean autoCommit = database.getAutoCommit();
+        if (autoCommit) database.setAutoCommit(false);
+        var savepoint = autoCommit ? null : database.setSavepoint();
+        try {
+            Set<String> shared = sharedKeys(ownerDbId, ownerUid, factionId);
+            // An automatic local grant covers future discoveries as well. Preserve any currently
+            // granted local addresses outside the selection explicitly when switching it off.
+            if (revoke && localWorld && ownsAutomaticShare(ownerDbId, ownerUid, factionId)) {
+                setAllShared(ownerDbId, ownerUid, factionId, false);
+                for (String id : knownLocal(ownerUid)) {
+                    if (!keys.contains(id)) setShare(ownerDbId, ownerUid, factionId, id, true);
+                }
+            }
+            int count = 0;
+            for (String key : keys) {
+                if (shared.contains(key) != revoke) continue;
+                setShare(ownerDbId, ownerUid, factionId, key, !revoke);
+                count++;
+            }
+            if (autoCommit) database.commit();
+            else database.releaseSavepoint(savepoint);
+            return count;
+        } catch (SQLException ex) {
+            if (autoCommit) database.rollback();
+            else {
+                database.rollback(savepoint);
+                database.releaseSavepoint(savepoint);
+            }
+            throw ex;
+        } finally {
+            if (autoCommit) database.setAutoCommit(true);
+        }
+    }
+
     public synchronized boolean shared(int ownerDbId, int factionId, String gateId) throws SQLException {
-        try (PreparedStatement s = database.prepareStatement("SELECT 1 FROM stargate_faction_shares WHERE owner_db_id=? AND faction_id=? AND gate_id=? UNION SELECT 1 FROM stargate_faction_share_all WHERE owner_db_id=? AND faction_id=?")) {
-            s.setInt(1, ownerDbId); s.setInt(2, factionId); s.setString(3, gateId); s.setInt(4, ownerDbId); s.setInt(5, factionId);
+        try (PreparedStatement s = database.prepareStatement("SELECT 1 FROM stargate_faction_shares WHERE owner_db_id=? AND faction_id=? AND gate_id=? UNION SELECT 1 FROM stargate_faction_share_all WHERE owner_db_id=? AND faction_id=? AND ? NOT LIKE 'remote:%'")) {
+            s.setInt(1, ownerDbId); s.setInt(2, factionId); s.setString(3, gateId); s.setInt(4, ownerDbId); s.setInt(5, factionId); s.setString(6, gateId);
             try (ResultSet r = s.executeQuery()) { return r.next(); }
         }
     }

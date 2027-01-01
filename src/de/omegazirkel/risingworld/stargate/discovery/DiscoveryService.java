@@ -51,6 +51,10 @@ public final class DiscoveryService implements AutoCloseable {
         network.setArtificialDiscovery(views::get, views::containsKey);
     }
 
+    public long cooldownUntil(Player player) throws SQLException {
+        return player.isAdmin() && settings.discoveryNoAdminCooldown ? 0 : store.nextAt(player.getUID());
+    }
+
     public boolean hasAvailable(Player player, String sourceGateId) throws SQLException {
         return !closed && addressBook.discoveryAllowed(player.getUID()) && localDial.canDiscoverFrom(sourceGateId)
                 && (pool.hasAvailable(sourceGateId) || !fallbackTargets(player, sourceGateId).isEmpty());
@@ -91,7 +95,7 @@ public final class DiscoveryService implements AutoCloseable {
                 return;
             }
             if (!(player.isAdmin() && settings.discoveryNoAdminCooldown)) {
-                long next = store.nextAt(uid);
+                long next = cooldownUntil(player);
                 if (next > now) {
                     tell(player, "cooldown", Long.toString((next - now + 999) / 1000));
                     return;

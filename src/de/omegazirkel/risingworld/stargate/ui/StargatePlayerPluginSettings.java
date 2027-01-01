@@ -69,6 +69,24 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
                 ? TravelScreenMode.OFF : TravelScreenMode.VIDEO;
     }
 
+    private static final String LEGACY = "oz.stargate.legacyDhd";
+    private static final String WORLD_LIST = "oz.stargate.dhdWorldList";
+
+    public static boolean legacyDhd(Player player) {
+        return OZTools.playerSettings() != null
+                && OZTools.playerSettings().getBoolean(player.getDbID(), LEGACY).orElse(false);
+    }
+
+    public static boolean worldList(Player player) {
+        return OZTools.playerSettings() == null
+                || OZTools.playerSettings().getBoolean(player.getDbID(), WORLD_LIST).orElse(true);
+    }
+
+    public static void setWorldList(Player player, boolean visible) {
+        if (OZTools.playerSettings() != null)
+            OZTools.playerSettings().setBoolean(player.getDbID(), WORLD_LIST, visible);
+    }
+
     public static boolean showNetworkGates(Player player) {
         return player == null || OZTools.playerSettings() == null
                 || OZTools.playerSettings().getBoolean(player.getDbID(), NETWORK_FILTER_KEY).orElse(true);
@@ -138,6 +156,21 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
                 flexWrapper.addChild(choiceSetting(uiPlayer, "tc.settings.travel_screen.label",
                         "tc.settings.travel_screen.", TRAVEL_SCREEN_MODE_KEY, travelScreenMode(uiPlayer).name(),
                         TravelScreenMode.VIDEO.name(), TravelScreenMode.IMAGE.name(), TravelScreenMode.OFF.name()));
+                OZUIElement legacy = defaultSettingsContainer();
+                legacy.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel).get("tc.stargate.dhd.legacy", uiPlayer)));
+                legacy.addChild(switchButtons(uiPlayer, legacyDhd(uiPlayer), event -> {
+                    if (OZTools.playerSettings() != null)
+                        OZTools.playerSettings().setBoolean(uiPlayer.getDbID(), LEGACY, !legacyDhd(uiPlayer));
+                    redrawContent();
+                }));
+                flexWrapper.addChild(legacy);
+                OZUIElement worlds = defaultSettingsContainer();
+                worlds.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel).get("tc.stargate.dhd.worlds", uiPlayer)));
+                worlds.addChild(switchButtons(uiPlayer, worldList(uiPlayer), event -> {
+                    setWorldList(uiPlayer, !worldList(uiPlayer));
+                    redrawContent();
+                }));
+                flexWrapper.addChild(worlds);
                 OZUIElement streamerSetting = defaultSettingsContainer();
                 streamerSetting.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel)
                         .get("tc.settings.streamer_mode", uiPlayer)));

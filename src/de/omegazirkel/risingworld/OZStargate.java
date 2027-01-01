@@ -83,6 +83,11 @@ public class OZStargate extends Plugin implements Listener, FileChangeListener {
     }
 
     @EventMethod
+    public void onDhdZoom(net.risingworld.api.events.player.ui.PlayerUIZoomViewChangeEvent event) {
+        runtime.events().onDhdZoom(event);
+    }
+
+    @EventMethod
     public void onPlayerObjectInteraction(PlayerObjectInteractionEvent event) {
         runtime.events().onPlayerObjectInteraction(event);
     }

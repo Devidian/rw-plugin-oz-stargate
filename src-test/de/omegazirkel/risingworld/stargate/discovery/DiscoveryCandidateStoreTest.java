@@ -97,10 +97,16 @@ public class DiscoveryCandidateStoreTest {
         SectorAddress origin = new SectorAddress(0, 0);
         Set<SectorAddress> occupied = new HashSet<>();
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
-            if (x * x + z * z > 4 || x == 0 && z == 0) continue;
+            if (x == 0 && z == 0) continue;
             occupied.add(new SectorAddress(x, z));
         }
         assertNull(DiscoverySectorScan.choose(origin, 2, occupied, Map.of(), -1));
+        SectorAddress corner = new SectorAddress(-2, 2);
+        occupied.remove(corner);
+        assertEquals(new DiscoverySectorScan.Target(corner, 0),
+                DiscoverySectorScan.choose(origin, 2, occupied, Map.of(), -1));
+        assertNull(DiscoverySectorScan.choose(origin, 2, occupied, Map.of(), 1));
+        occupied.add(corner);
         SectorAddress free = new SectorAddress(1, 0), farther = new SectorAddress(-2, 0);
         occupied.remove(free);
         occupied.remove(farther);
@@ -173,7 +179,7 @@ public class DiscoveryCandidateStoreTest {
 
     @Test public void worldLimitFiltersNewScansAndReusedSites() throws Exception {
         var origin = new SectorAddress(0, 0);
-        var beyond = new SectorAddress(0, -2);
+        var beyond = new SectorAddress(2, -2);
         assertNull(DiscoverySectorScan.choose(origin, 10, Set.of(), Map.of(), 0));
         assertTrue(DiscoverySectorScan.choose(origin, 10, Set.of(), Map.of(), 1).sector().isWithinLimit(1));
         assertFalse(beyond.isWithinLimit(1));
@@ -186,12 +192,15 @@ public class DiscoveryCandidateStoreTest {
             sectors.initialize();
             var pool = new DiscoveryCandidateStore(db);
             pool.initialize();
-            pool.add("old", 10, beyond, new DiscoveryCandidateStore.Chunk(0, -512));
+            pool.add("old", 10, beyond, new DiscoveryCandidateStore.Chunk(512, -512));
             assertFalse(pool.hasAvailable("old", 10, 0));
             pool.copyKnown("new", origin, 10, 5, 5, 1);
             assertTrue(pool.sectors("new").isEmpty());
-            pool.copyKnown("new", origin, 10, 5, 5, 2);
+            pool.copyKnown("new", origin, 1, 5, 5, 2);
+            assertTrue(pool.sectors("new").isEmpty());
+            pool.copyKnown("new", origin, 2, 5, 5, 2);
             assertEquals(List.of(beyond), pool.sectors("new"));
+            assertTrue(pool.hasAvailable("new", 2, 2));
             assertTrue(pool.hasAvailable("old", 10, -1));
         }
     }

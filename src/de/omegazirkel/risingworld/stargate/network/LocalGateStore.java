@@ -19,8 +19,14 @@ public final class LocalGateStore {
     public record Gate(String id, Vector3f position, Quaternion rotation) { }
 
     private final Connection database;
+    private final GateMetadataStore metadata;
 
-    public LocalGateStore(Connection database) { this.database = database; }
+    public LocalGateStore(Connection database) {
+        this.database = database;
+        this.metadata = new GateMetadataStore(database);
+    }
+
+    GateMetadataStore metadata() { return metadata; }
 
     public synchronized void initialize() throws SQLException {
         try (Statement statement = database.createStatement()) {
@@ -34,6 +40,7 @@ public final class LocalGateStore {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS stargate_start_gates (gate_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))");
             statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_start_gate_delete AFTER DELETE ON stargates BEGIN DELETE FROM stargate_start_gates WHERE gate_id=OLD.gate_id; END");
         }
+        metadata.initialize();
         for (String id : ids()) ensureAddress(id);
     }
 

@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
+import java.util.Set;
 import org.junit.Test;
 
 import de.omegazirkel.risingworld.stargate.network.LocalGateStore;
@@ -130,6 +131,77 @@ public class AddressBookStoreTest {
             book.setAllShared(42, "alice", 7, false);
             assertTrue(book.shared(42, 7, gate));
             assertFalse(book.shared(42, 8, gate));
+        }
+    }
+
+    @Test public void remoteGrantsAreExplicitIdempotentAndScopedToNetworkAndFaction() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            new LocalGateStore(db).initialize();
+            AddressBookStore book = new AddressBookStore(db);
+            book.initialize();
+            String key = AddressBookService.remotePrefix("A") + "LOCAL00000000001";
+            book.setAllShared(7, "alice", 3, true);
+            assertFalse(book.shared(7, 3, key));
+            book.setShare(7, "alice", 3, key, true);
+            book.setShare(7, "alice", 3, key, true);
+            assertEquals(2, book.shares(3).size());
+            assertTrue(book.shared(7, 3, key));
+            assertFalse(book.shared(7, 4, key));
+            assertFalse(book.shared(7, 3, AddressBookService.remotePrefix("B") + "LOCAL00000000001"));
+            assertTrue(book.known("A", "alice").isEmpty());
+            book.setShare(7, "alice", 3, key, false);
+            assertFalse(book.shared(7, 3, key));
+        }
+    }
+
+    @Test public void bulkTogglePreservesOtherWorldMemberAndBookIncludingAutomaticGrants() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            LocalGateStore gates = new LocalGateStore(db);
+            gates.initialize();
+            AddressBookStore book = new AddressBookStore(db);
+            book.initialize();
+            String a = "LOCAL00000000001", b = "LOCAL00000000002", remote = "remote:1:A:other";
+            for (String id : List.of(a, b)) {
+                gates.save(id, new Vector3f(1, 2, 3), new Quaternion(0, 0, 0, 1));
+                book.learn("A", "alice", id);
+            }
+            book.setShare(7, "alice", 3, a, true);
+            book.setShare(7, "alice", 3, remote, true);
+            book.setShare(8, "bob", 3, b, true);
+            assertEquals(1, book.setWorldShares(7, "alice", 3, Set.of(a, b), true, false));
+            assertEquals(0, book.setWorldShares(7, "alice", 3, Set.of(a, b), true, false));
+            assertEquals(2, book.setWorldShares(7, "alice", 3, Set.of(a, b), true, true));
+            assertEquals(Set.of(remote), book.sharedKeys(7, "alice", 3));
+            book.setAllShared(7, "alice", 3, true);
+            assertEquals(1, book.setWorldShares(7, "alice", 3, Set.of(remote), false, true));
+            assertTrue(book.allShared(7, 3));
+            assertEquals(1, book.setWorldShares(7, "alice", 3, Set.of(a), true, true));
+            assertFalse(book.allShared(7, 3));
+            assertEquals(Set.of(b), book.sharedKeys(7, "alice", 3));
+            assertEquals(Set.of(b), book.sharedKeys(8, "bob", 3));
+            assertEquals(Set.of(a, b), Set.copyOf(book.knownLocal("alice")));
+        }
+    }
+
+    @Test public void bulkRollbackKeepsOriginalGrantsOnDatabaseFailure() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            new LocalGateStore(db).initialize();
+            AddressBookStore book = new AddressBookStore(db);
+            book.initialize();
+            book.setShare(7, "alice", 3, "a", true);
+            book.setShare(7, "alice", 3, "b", true);
+            try (var stmt = db.createStatement()) {
+                stmt.executeUpdate("CREATE TRIGGER blocked BEFORE DELETE ON stargate_faction_shares "
+                        + "WHEN OLD.gate_id='b' BEGIN SELECT RAISE(ABORT,'blocked'); END");
+            }
+            try {
+                book.setWorldShares(7, "alice", 3, new java.util.LinkedHashSet<>(List.of("a", "b")), true, true);
+                fail("expected blocked second deletion");
+            } catch (java.sql.SQLException expected) {
+                assertTrue(expected.getMessage().contains("blocked"));
+            }
+            assertTrue(db.getAutoCommit());
+            assertEquals(Set.of("a", "b"), book.sharedKeys(7, "alice", 3));
         }
     }
 }

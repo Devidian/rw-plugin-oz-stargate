@@ -62,6 +62,8 @@ public final class DiscoveryCandidateStore {
     synchronized boolean hasAvailable(String sourceId, int radius, int maxSector) throws SQLException {
         try (PreparedStatement statement = database.prepareStatement(
                 "SELECT 1 FROM stargate_discovery_candidates c WHERE c.source_gate_id=? AND c.radius=? "
+                + "AND NOT EXISTS (SELECT 1 FROM stargate_local_sectors origin WHERE origin.gate_id=c.source_gate_id "
+                + "AND (abs(origin.sector_x-c.sector_x)>c.radius OR abs(origin.sector_z-c.sector_z)>c.radius)) "
                 + "AND (?3 < 0 OR (c.sector_x BETWEEN -?3 AND ?3 AND c.sector_z BETWEEN -?3 AND ?3)) "
                 + "AND NOT EXISTS (SELECT 1 FROM stargate_local_sectors s "
                 + "WHERE s.sector_x=c.sector_x AND s.sector_z=c.sector_z) LIMIT 1")) {
@@ -178,8 +180,9 @@ public final class DiscoveryCandidateStore {
 
     synchronized void copyKnown(String sourceId, SectorAddress origin, int radius,
             int maxSectors, int maxChunksPerSector, int maxSector) throws SQLException {
+        var area = new DiscoveryArea(origin, radius, maxSector);
         Set<SectorAddress> known = new HashSet<>(sectors(sourceId));
-        known.removeIf(sector -> !sector.isWithinLimit(maxSector));
+        known.removeIf(sector -> !area.canSearch(sector));
         if (known.size() >= maxSectors) return;
         List<Site> sites = new ArrayList<>();
         try (PreparedStatement statement = database.prepareStatement(
@@ -192,8 +195,7 @@ public final class DiscoveryCandidateStore {
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
                     SectorAddress sector = new SectorAddress(rows.getInt(1), rows.getInt(2));
-                    long dx = (long) sector.x() - origin.x(), dz = (long) sector.z() - origin.z();
-                    if (sector.isWithinLimit(maxSector) && dx * dx + dz * dz <= (long) radius * radius)
+                    if (area.canSearch(sector))
                         sites.add(new Site(sector, new Chunk(rows.getInt(3), rows.getInt(4))));
                 }
             }
