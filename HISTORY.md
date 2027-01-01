@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.16.0] - 2027-01-01
+
+- Browse known gates by world on a pannable sector map with localized region and biome details. Toggle the legend and network list, or select the previous DHD in player settings.
+- Explore the corners of the square discovery area. The countdown turns red for the last ten seconds.
+- Share missing addresses with your faction by world. When all eligible addresses are shared, revoke your own shares without removing personal entries or other members’ shares.
+- Select an address in the copy dialog and press Ctrl+C. Streamer mode requires confirmation before revealing it and disables manual address entry.
+
+For network maps, upgrade [OZ Stargate Network](https://github.com/Devidian/rw-stargate-network/releases/latest) first. Back up world settings and databases before updating.
+
 ## [0.15.0] - 2026-12-31
 
 Animals and other mobile NPCs can travel through active local gates on their own. When all known local exploration routes are exhausted, discovery guarantees a previously discovered address you do not know if an eligible target exists. Gates with further exploration opportunities take priority.
