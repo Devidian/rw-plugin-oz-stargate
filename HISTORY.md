@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.17.0] - 2027-01-02
+
+- Three gold figures mark destinations shared by your faction. The entry star remains visible independently.
+- Administrators can turn on **Show all local gates** in personal settings. An eye marks extra destinations on this server. The setting is off by default.
+- Dialing a gate marked with the eye leaves your address book unchanged. Enter its DHD chunk to discover it and remove the eye.
+
+Requires OZ Tools 0.42.0 and Rising World 0.9.4.5. No relay update or database migration is needed for this change.
+
 ## [0.16.0] - 2027-01-01
 
 - Browse known gates by world on a pannable sector map with localized region and biome details. Toggle the legend and network list, or select the previous DHD in player settings.
