@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.17.1] - 2027-01-02
+
+- Choosing wilderness after death now returns you to the first available local gate in your personal address book. A green star in the upper left of its DHD map tile marks your destination.
+- New arrivals no longer change the world spawn for other players. Bed and tent destinations remain under game control. Without a suitable personal gate, the game chooses the wilderness destination.
+
+Requires OZ Tools 0.42.0 and Rising World 0.9.4.5. No relay update is required. The plugin automatically records discovery order, using the earliest surviving local entries to estimate the order for existing players. Administrators should check previously affected world spawn coordinates. This update leaves them unchanged.
+
 ## [0.17.0] - 2027-01-02
 
 - Three gold figures mark destinations shared by your faction. The entry star remains visible independently.

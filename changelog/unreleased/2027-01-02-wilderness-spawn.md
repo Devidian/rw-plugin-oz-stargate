@@ -1,1 +1,0 @@
-- Wilderness respawns use your first available personal local gate, marked with a green star on the DHD map. Arrivals no longer change the world spawn for other players.
