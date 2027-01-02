@@ -9,6 +9,7 @@ import java.util.Map;
 
 import de.omegazirkel.risingworld.OZStargate;
 import de.omegazirkel.risingworld.stargate.PluginSettings;
+import de.omegazirkel.risingworld.stargate.addressbook.AddressBookService;
 import de.omegazirkel.risingworld.stargate.audio.GateAudioTiming;
 import de.omegazirkel.risingworld.stargate.horizon.HorizonService;
 import de.omegazirkel.risingworld.stargate.network.GateNetworkClient;
@@ -20,7 +21,6 @@ import de.omegazirkel.risingworld.stargate.ui.TravelScreenService;
 import de.omegazirkel.risingworld.stargate.visual.GateVisualService;
 import net.risingworld.api.events.player.PlayerConnectEvent;
 import net.risingworld.api.objects.Player;
-import net.risingworld.api.utils.SpawnPointType;
 
 /** Only a new native character may acquire an initial gate spawn. */
 public final class FirstArrivalService {
@@ -30,6 +30,7 @@ public final class FirstArrivalService {
     private record Arrival(String uid, Player player, String gateId, boolean wasInvisible, boolean artificial) { }
     private final OZStargate plugin;
     private final PluginSettings settings;
+    private final AddressBookService book;
     private final FirstArrivalStore store;
     private final LocalGateStore gates;
     private final GateNetworkClient network;
@@ -45,7 +46,8 @@ public final class FirstArrivalService {
 
     public FirstArrivalService(OZStargate plugin, PluginSettings settings, FirstArrivalStore store, LocalGateStore gates,
             GateNetworkClient network, TransferService transfers, HorizonService horizons, GateVisualService visuals,
-            TravelScreenService travelScreen) {
+            TravelScreenService travelScreen, AddressBookService book) {
+        this.book = book;
         this.plugin = plugin;
         this.settings = settings;
         this.store = store;
@@ -85,11 +87,6 @@ public final class FirstArrivalService {
             }
             store.arm(uid, player.isInvisible());
             candidates.put(uid, new Candidate(player, gateId, player.isInvisible()));
-            try {
-                setDefault(player, gate);
-            } catch (RuntimeException ex) {
-                OZStargate.logger().warn("Deferring initial default spawn until spawn event: " + ex.getMessage());
-            }
             travelScreen.showLoading(player, StargatePlayerPluginSettings.travelScreenMode(player));
             player.setPosition(gate.position());
             player.setRotation(gate.rotation());
@@ -98,20 +95,15 @@ public final class FirstArrivalService {
         }
     }
 
-    private static void setDefault(Player player, LocalGateStore.Gate gate) {
-        var exit = gate.position();
-        player.setSpawnPoint(SpawnPointType.Default, (double) exit.x, exit.y, exit.z, gate.rotation(), "");
-    }
-
     /** Called after claim and inventory application, before the transfer's native save. */
     public void transferred(Player player, String transferId, LocalGateStore.Gate gate) {
         try {
             var visit = store.visit(player.getUID());
             if (visit == null || !visit.awaiting(transferId)) return;
-            setDefault(player, gate);
+            book.learnDiscovery(player.getUID(), gate.id());
             store.done(player.getUID());
         } catch (SQLException | RuntimeException ex) {
-            OZStargate.logger().error("Cannot initialize incoming default spawn: " + ex.getMessage());
+            OZStargate.logger().error("Cannot record incoming gate: " + ex.getMessage());
         }
     }
 
@@ -163,9 +155,7 @@ public final class FirstArrivalService {
                 player.setPosition(exit);
             }
             player.setRotation(gate.rotation());
-            var current = player.getSpawnPosition64(SpawnPointType.Default);
-            if (current == null || current.distanceSquared(exit.x, exit.y, exit.z) > 0.0001)
-                setDefault(player, gate);
+            book.learnDiscovery(uid, id);
             horizons.reset(player);
             // Gate state can change while the native client loads. Never take over a busy gate.
             boolean artificial = network.isIdleForArtificialArrival(id) && !network.hasPendingUnregister(id);

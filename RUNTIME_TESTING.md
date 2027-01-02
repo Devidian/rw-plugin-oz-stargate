@@ -2,7 +2,7 @@
 
 1. With **Spawn new players at Stargates** enabled, join Development directly with a fresh character. With a valid arrival gate and the player's travel screen set to video, expect the Stargate loading video and the configured gate exit.
 2. Disable the setting and join directly with another fresh character. Expect a native initial spawn and no Stargate loading video. Reconnect with an existing player and verify their saved position and spawn point.
-3. Keep the setting disabled and travel through a local gate and, using a separately authorized test peer, through an incoming cross-server transfer. Expect the selected destination and usual travel presentation. For a character entering Development for the first time via transfer, also verify the transfer's default spawn point.
+3. Keep the setting disabled and travel through a local gate and, using a separately authorized test peer, through an incoming cross-server transfer. Expect the selected destination and usual travel presentation. For a character entering Development for the first time via transfer, also verify that the destination is the first personal gate.
 4. After a coordinated plugin reload, reopen the settings and verify the toggle remains disabled. Repeat the direct first-join check with a fresh character. Restore the original setting after testing.
 
 # Development player test: inventory experiment
@@ -300,3 +300,21 @@ wrong scale, shading or keyboard orientation before treating the replacement as 
 - [ ] Dial an eye destination without travelling. Disable the option after opening and confirm the destination disappears. Re-enable, travel and enter its DHD chunk. The gate must remain visible without the eye after disabling the option.
 - [ ] With a second faction member, share an undiscovered destination. Check three figures replace the eye, revoke and check the eye returns. Repeat with the option off and expect an unknown sector. Re-share and confirm ordinary faction dialing still learns the gate.
 - [ ] Withdraw admin rights with a destination selected. Verify an admin-only dial fails and the destination and setting disappear. Repeat visibility checks with legacy DHD and verify streamer mode hides addresses.
+
+## Personal wilderness respawn on Development
+
+The previous isolation probe confirmed that writing a player's Default also changes the world and other players. The replacement commands are read-only for admins on Development (5255, New World).
+
+1. Open the DHD sector map. Check the upper-left green star and tooltip on the oldest eligible personal gate. Verify the independent entry star, legend, faction and admin markers.
+2. Run `/sg testspawn run` before death. Compare the expected gate and world coordinates with the next logged SpawnProbe event. Choose wilderness and verify Default, actual position and facing. Repeat with a bed and tent. Their destinations and the world coordinates must stay unchanged.
+3. Use `/sg testspawn show` after reconnect and after another player's arrival. Verify the same personal target. Check a player without personal local discoveries uses the native destination. Disconnect clears an armed probe.
+
+The additive learn_order migration preserves legacy row order as an estimate. Verify no null orders after activation. Older builds can ignore the column, but versions that write Default can change the world again. Do not roll back during active transfers.
+
+### Development acceptance on 2027-01-02
+
+- [x] The tester confirmed that both players respawned at their respective gates after choosing wilderness.
+- [x] One recorded probe matched the expected gate at (4106.4, 117.0, 36880.0) at 11:57:09 UTC to the uncancelled Default event at 11:57:28 UTC. The world position stayed at (20533.599609375, 122.53130340576172, 36912.0). The second player's result was confirmed in game only.
+- [x] The tester confirmed the green star and its tooltip on the DHD sector map.
+- [x] Player 2 successfully respawned at their bed.
+- [ ] Separate checks remain for facing, tent respawn, reconnect and native fallback without a personal gate.

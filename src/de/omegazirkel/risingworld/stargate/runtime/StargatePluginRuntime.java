@@ -176,7 +176,7 @@ public final class StargatePluginRuntime {
         horizons.setArrivalPlayerObserver(visuals::arrivedPlayer);
         transfers.setArrivalSoundObserver(visuals::arrived);
         transfers.setArrivalPlayerSoundObserver(visuals::arrivedPlayer);
-        firstArrival = new FirstArrivalService(plugin, settings, firstArrivalStore, gates, network, transfers, horizons, visuals, travelScreen);
+        firstArrival = new FirstArrivalService(plugin, settings, firstArrivalStore, gates, network, transfers, horizons, visuals, travelScreen, addressBook);
         transfers.setInitialSpawn(firstArrival::transferred);
         addressBook.setDiscoveryAllowed(uid -> !firstArrival.inProgress(uid) && !transfers.hasActive(uid));
         network.setGateDeletedObserver(id -> { addressBook.removed(id); localDial.gateDeleted(id); horizons.gateDeleted(id); visuals.gateDeleted(id); dhdModels.gateDeleted(id); });

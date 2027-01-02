@@ -120,7 +120,7 @@ final class SectorOverlay extends DhdPanel {
     private void buildLegend() {
         legend.setPivot(Pivot.UpperLeft);
         legend.setPosition(52, 90, false);
-        legend.setSize(225, 308, false);
+        legend.setSize(225, 338, false);
         legend.setBackgroundColor(0x12191DF5);
         int y = 5;
         for (String key : List.of("default", "ocean", "dry", "snow", "unknown", "current", "destination")) {
@@ -131,7 +131,7 @@ final class SectorOverlay extends DhdPanel {
             } else label.setBackgroundColor(color(key));
             y += 30;
         }
-        for (String id : List.of("star", "faction", "admin-eye")) {
+        for (String id : List.of("star", "wilderness", "faction", "admin-eye")) {
             image(legend, id, 6, y, 26);
             caption(legend, text(id.equals("star") ? "is_entry" : id), 16, y, 82, 27, 13);
             y += 30;
@@ -200,6 +200,18 @@ final class SectorOverlay extends DhdPanel {
     }
 
     private void image(UIElement parent, String id, int x, int y, int size) {
+        if (id.equals("wilderness")) {
+            UILabel star = new UILabel("★");
+            star.setPickable(false);
+            star.setPivot(Pivot.UpperLeft);
+            star.setPosition(x, y, false);
+            star.setSize(size, size, false);
+            star.setTextAlign(TextAnchor.MiddleCenter);
+            star.setFontSize(24);
+            star.setFontColor(0x49F57AFF);
+            parent.addChild(star);
+            return;
+        }
         UIElement image = new UIElement();
         image.setPickable(false);
         image.setPivot(Pivot.UpperLeft);
@@ -211,6 +223,7 @@ final class SectorOverlay extends DhdPanel {
     }
 
     private String marker(String address) {
+        if (address.equals(session.spawnAddress)) return "wilderness";
         if (session.sharedOnly.contains(address)) return "faction";
         return session.adminOnly.contains(address) ? "admin-eye" : null;
     }

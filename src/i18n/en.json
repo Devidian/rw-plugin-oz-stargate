@@ -1,4 +1,8 @@
 {
+  "tc.spawnprobe.dev": "Development only.",
+  "tc.spawnprobe.usage": "/sg testspawn show | /sg testspawn run",
+  "tc.spawnprobe.native": "Native destination",
+  "tc.spawnprobe.watch": "Your next respawn will be logged.",
   "tc.stargate.map.layer": "Stargates",
   "tc.stargate.map.network": "Network address",
   "tc.stargate.map.local": "Local address",
@@ -394,6 +398,7 @@
       "dhd": {
         "all_local": "Show all local gates",
         "faction": "Shared by faction",
+        "wilderness": "Your wilderness spawn",
         "admin-eye": "Admin visibility only",
         "map_legend": "Toggle map legend",
         "manual_streamer": "Manual address entry is disabled in streamer mode.",

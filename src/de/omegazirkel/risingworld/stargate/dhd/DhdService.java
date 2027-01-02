@@ -43,6 +43,7 @@ public final class DhdService {
         DhdPanel overlay;
         String manualTarget;
         String own;
+        String spawnAddress;
         Set<String> shareable = Set.of();
         Set<String> known = Set.of();
         boolean ticking;
@@ -229,6 +230,8 @@ public final class DhdService {
             Set<String> book = addresses != null ? Set.copyOf(addresses)
                     : addressBook == null ? Set.of() : Set.copyOf(addressBook.knownAddresses(session.player));
             Set<String> shared = addressBook == null ? Set.of() : Set.copyOf(addressBook.sharedFromFaction(session.player));
+            var spawn = addressBook == null ? null : addressBook.spawnGate(session.uid);
+            session.spawnAddress = spawn == null ? null : network.localAddress(spawn.id());
             session.sharedOnly = shared;
             session.allLocal = StargatePlayerPluginSettings.showAllLocal(session.player);
             var extra = new java.util.HashSet<String>();

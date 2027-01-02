@@ -179,7 +179,11 @@ designation. Entry Gate selection is independent of the start-gate switch.
 
 ### First spawn and Streamer Mode
 
-New characters use the configured gate exit as their personal Default spawn. The plugin requests the initial position during connection and corrects it at spawn if necessary. A first incoming transfer takes precedence and initializes Default only after the transfer claim and inventory application. Reconnects and later travel leave Default alone. Beds and the world spawn are unchanged.
+New characters arrive at the configured gate exit. A first incoming transfer records its destination only after claim and inventory application. Neither route writes the global spawn.
+
+Choosing wilderness after death redirects that respawn to the first personally learned local gate that still has a placement inside the sector limit. The DHD sector map marks it with a green star at top left and a tooltip. The gold entry star remains independent. Faction grants and admin visibility alone do not count. Without an eligible gate the native destination applies. Beds and tents keep their own destinations.
+
+Existing books use their earliest surviving SQLite row per player and gate as an approximation. The plugin persists discovery order across network changes. A deleted gate yields to the next eligible one. The initial arrival setting only controls first entry. Existing world spawn coordinates are left untouched.
 
 In the Stargate player settings, enable **Streamer Mode** to replace addresses with personal names, aliases or numbered unnamed entries. It starts disabled. DHD selection still uses the original destination. Enable it before broadcasting because earlier chat messages and external recordings cannot be recalled.
 

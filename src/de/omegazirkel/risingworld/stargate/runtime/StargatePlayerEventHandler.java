@@ -28,6 +28,8 @@ import net.risingworld.api.events.player.PlayerConnectEvent;
 import net.risingworld.api.events.player.PlayerPermissionGroupChangeEvent;
 import net.risingworld.api.events.player.PlayerChangeGameModeEvent;
 import net.risingworld.api.events.player.PlayerSpawnEvent;
+import net.risingworld.api.events.player.PlayerRespawnEvent;
+import net.risingworld.api.utils.SpawnPointType;
 import net.risingworld.api.events.player.ui.PlayerUIVideoEvent;
 import net.risingworld.api.objects.Player;
 
@@ -49,6 +51,7 @@ public final class StargatePlayerEventHandler {
     private final GatePlacementService placement;
     private final TravelScreenService travelScreen;
     private final VideoProbe videoProbe = new VideoProbe();
+    private final SpawnProbe spawnProbe = new SpawnProbe();
     private final FirstArrivalService firstArrival;
     private final AddressBookService addressBook;
     private final Colors colors = Colors.getInstance();
@@ -89,6 +92,10 @@ public final class StargatePlayerEventHandler {
         if (subcommand.equals("compatibility")) {
             if (player.isAdmin()) network.showCompatibility(player);
             else StargateChat.debug(player, i18n.get("tc.stargate.inventory.admin_only", player));
+            return;
+        }
+        if (subcommand.equals("testspawn")) {
+            spawnProbe.command(player, args, i18n, addressBook);
             return;
         }
         if (subcommand.equals("testvideo")) {
@@ -190,6 +197,7 @@ public final class StargatePlayerEventHandler {
     public void onPlayerDisconnect(PlayerDisconnectEvent event) {
         gui.disconnect(event.getPlayer());
         videoProbe.stop(event.getPlayer());
+        spawnProbe.stop(event.getPlayer());
         firstArrival.disconnect(event.getPlayer());
         addressBook.disconnect(event.getPlayer());
         travelScreen.disconnect(event.getPlayer());
@@ -212,6 +220,23 @@ public final class StargatePlayerEventHandler {
     public void onNpcLeaveArea(net.risingworld.api.events.npc.NpcLeaveAreaEvent event) { horizons.npcLeave(event); }
 
     public void onPlayerChangePosition(PlayerChangePositionEvent event) { horizons.move(event); }
+
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        String uid = event.getPlayer().getUID();
+        if (isWilderness(event.getSpawnType(), event.isCancelled())
+                && !firstArrival.inProgress(uid) && !transfers.hasActive(uid)) {
+            var gate = addressBook.spawnGate(uid);
+            if (gate != null) {
+                event.setSpawnPosition(gate.position());
+                event.setSpawnRotation(gate.rotation());
+            }
+        }
+        spawnProbe.observed(event);
+    }
+
+    static boolean isWilderness(SpawnPointType type, boolean cancelled) {
+        return !cancelled && type == SpawnPointType.Default;
+    }
 
     public void onPlayerSpawn(PlayerSpawnEvent event) {
         travelScreen.removeLoading(event.getPlayer());

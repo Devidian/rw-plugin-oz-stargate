@@ -17,6 +17,7 @@ import net.risingworld.api.events.player.PlayerConnectEvent;
 import net.risingworld.api.events.player.PlayerPermissionGroupChangeEvent;
 import net.risingworld.api.events.player.PlayerChangeGameModeEvent;
 import net.risingworld.api.events.player.PlayerSpawnEvent;
+import net.risingworld.api.events.player.PlayerRespawnEvent;
 import net.risingworld.api.events.player.PlayerChangePositionEvent;
 
 /**
@@ -105,6 +106,11 @@ public class OZStargate extends Plugin implements Listener, FileChangeListener {
     @EventMethod
     public void onPlayerCommand(PlayerCommandEvent event) {
         runtime.events().onPlayerCommand(event);
+    }
+
+    @EventMethod
+    public void onPlayerRespawnEvent(PlayerRespawnEvent event) {
+        runtime.events().onPlayerRespawn(event);
     }
 
     @EventMethod

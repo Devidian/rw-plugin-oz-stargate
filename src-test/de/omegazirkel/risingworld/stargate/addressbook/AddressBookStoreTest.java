@@ -13,6 +13,33 @@ import net.risingworld.api.utils.Quaternion;
 import net.risingworld.api.utils.Vector3f;
 
 public class AddressBookStoreTest {
+    @Test public void localSpawnOrderSurvivesLegacyImportRelayAndNetworkChanges() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            LocalGateStore gates = new LocalGateStore(db);
+            gates.initialize();
+            for (String id : List.of("Z", "A", "B")) {
+                gates.save(id, new Vector3f(1, 2, 3), new Quaternion(0, 0, 0, 1));
+            }
+            try (var sql = db.createStatement()) {
+                sql.execute("CREATE TABLE stargate_address_book(network_code TEXT, player_uid TEXT, gate_id TEXT, pending INTEGER DEFAULT 1, PRIMARY KEY(network_code,player_uid,gate_id))");
+                sql.execute("INSERT INTO stargate_address_book VALUES ('old','alice','remote',0),('old','alice','Z',1),('old','alice','A',1),('new','alice','Z',0)");
+            }
+            AddressBookStore book = new AddressBookStore(db);
+            book.initialize();
+            assertEquals(List.of("Z", "A"), book.knownLocal("alice"));
+            book.learn("old", "bob", "B");
+            book.learn("old", "alice", "B");
+            book.migrateLocalGates("old", "new", List.of("A", "B", "Z"));
+            book.replace("new", "alice", List.of("A", "B", "Z"));
+            book.initialize();
+            assertEquals(List.of("Z", "A", "B"), book.knownLocal("alice"));
+            assertEquals(List.of("B"), book.knownLocal("bob"));
+            gates.delete("Z");
+            assertEquals(List.of("A", "B"), book.knownLocal("alice"));
+            assertTrue(book.knownLocal("unknown").isEmpty());
+        }
+    }
+
     @Test public void fallbackUsesOnlyDiscoveredGatesOwnedByThisWorld() throws Exception {
         try (Connection db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             LocalGateStore gates = new LocalGateStore(db);

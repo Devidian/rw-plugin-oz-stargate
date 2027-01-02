@@ -29,15 +29,39 @@ public final class AddressBookStore {
             statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_personal_name_deleted AFTER DELETE ON stargates BEGIN DELETE FROM stargate_personal_names WHERE gate_id=OLD.gate_id; END");
             statement.executeUpdate("CREATE TRIGGER IF NOT EXISTS stargate_faction_share_deleted AFTER DELETE ON stargates BEGIN DELETE FROM stargate_faction_shares WHERE gate_id=OLD.gate_id; END");
         }
-        if (!hasLocalAddressColumn()) try (Statement statement = database.createStatement()) {
+        // Legacy books have no discovery timestamp. Freeze their best available order before any sync.
+        if (!hasColumn("stargate_address_book", "learn_order")) try (Statement statement = database.createStatement()) {
+            statement.executeUpdate("ALTER TABLE stargate_address_book ADD COLUMN learn_order INTEGER");
+        }
+        try (Statement statement = database.createStatement()) {
+            statement.executeUpdate("CREATE INDEX IF NOT EXISTS stargate_book_player_gate ON stargate_address_book(player_uid,gate_id)");
+            statement.executeUpdate("""
+                    UPDATE stargate_address_book AS b SET learn_order=(
+                        SELECT MIN(original.rowid) FROM stargate_address_book AS original
+                        WHERE original.player_uid=b.player_uid AND original.gate_id=b.gate_id
+                    ) WHERE learn_order IS NULL""");
+            statement.executeUpdate("CREATE INDEX IF NOT EXISTS stargate_book_order ON stargate_address_book(player_uid,learn_order)");
+            // All writers, including relay snapshots and network-code copies, share this order.
+            statement.executeUpdate("""
+                    CREATE TRIGGER IF NOT EXISTS stargate_book_learned AFTER INSERT ON stargate_address_book
+                    WHEN NEW.learn_order IS NULL BEGIN
+                        UPDATE stargate_address_book SET learn_order=COALESCE(
+                            (SELECT MIN(learn_order) FROM stargate_address_book
+                             WHERE player_uid=NEW.player_uid AND gate_id=NEW.gate_id),
+                            (SELECT COALESCE(MAX(learn_order),0)+1 FROM stargate_address_book
+                             WHERE player_uid=NEW.player_uid))
+                        WHERE rowid=NEW.rowid;
+                    END""");
+        }
+        if (!hasColumn("stargate_known_gate_addresses", "local_address")) try (Statement statement = database.createStatement()) {
             statement.executeUpdate("ALTER TABLE stargate_known_gate_addresses ADD COLUMN local_address TEXT");
         }
     }
 
-    private boolean hasLocalAddressColumn() throws SQLException {
+    private boolean hasColumn(String table, String column) throws SQLException {
         try (Statement statement = database.createStatement();
-             ResultSet rows = statement.executeQuery("PRAGMA table_info(stargate_known_gate_addresses)")) {
-            while (rows.next()) if ("local_address".equals(rows.getString("name"))) return true;
+             ResultSet rows = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rows.next()) if (column.equals(rows.getString("name"))) return true;
         }
         return false;
     }
@@ -64,7 +88,7 @@ public final class AddressBookStore {
 
     public synchronized List<String> knownLocal(String uid) throws SQLException {
         List<String> ids = new ArrayList<>();
-        try (PreparedStatement s = database.prepareStatement("SELECT DISTINCT b.gate_id FROM stargate_address_book b JOIN stargates g ON g.gate_id=b.gate_id WHERE b.player_uid=? ORDER BY b.gate_id")) {
+        try (PreparedStatement s = database.prepareStatement("SELECT b.gate_id FROM stargate_address_book b JOIN stargates g ON g.gate_id=b.gate_id WHERE b.player_uid=? GROUP BY b.gate_id ORDER BY MIN(b.learn_order), b.gate_id")) {
             s.setString(1, uid);
             try (ResultSet r = s.executeQuery()) { while (r.next()) ids.add(r.getString(1)); }
         }

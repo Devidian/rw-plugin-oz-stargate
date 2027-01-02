@@ -1,4 +1,8 @@
 {
+  "tc.spawnprobe.dev": "Nur auf Development verfügbar.",
+  "tc.spawnprobe.usage": "/sg testspawn show | /sg testspawn run",
+  "tc.spawnprobe.native": "Natives Ziel",
+  "tc.spawnprobe.watch": "Der nächste Respawn wird protokolliert.",
   "tc.stargate.map.layer": "Stargates",
   "tc.stargate.map.network": "Netzwerkadresse",
   "tc.stargate.map.local": "Lokale Adresse",
@@ -394,6 +398,7 @@
       "dhd": {
         "all_local": "Alle lokalen Tore anzeigen",
         "faction": "Über Fraktion sichtbar",
+        "wilderness": "Dein Wildnisspawn",
         "admin-eye": "Nur für Admins sichtbar",
         "map_legend": "Kartenlegende umschalten",
         "manual_streamer": "Die manuelle Adresseingabe ist im Streamer-Modus deaktiviert.",

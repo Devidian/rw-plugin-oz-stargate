@@ -17,6 +17,7 @@ import de.omegazirkel.risingworld.stargate.dhd.DhdModelStore;
 import de.omegazirkel.risingworld.stargate.dhd.DhdStore;
 import de.omegazirkel.risingworld.stargate.network.GateNetworkClient;
 import de.omegazirkel.risingworld.stargate.network.LocalGateStore;
+import de.omegazirkel.risingworld.stargate.sector.SectorAddress;
 import de.omegazirkel.risingworld.stargate.visual.GateVisualStore;
 import de.omegazirkel.risingworld.tools.I18n;
 import de.omegazirkel.risingworld.tools.bridge.FactionBridge;
@@ -303,6 +304,18 @@ public final class AddressBookService implements AutoCloseable {
             for (String id : entryAddresses.keySet()) if (gates.exists(id)) known.add(id);
         }
         return known;
+    }
+
+    /** Same personal destination for the DHD, diagnostic and wilderness respawn. */
+    public LocalGateStore.Gate spawnGate(String uid) {
+        try {
+            for (String id : store.knownLocal(uid)) {
+                var gate = gates.gate(id);
+                if (gate != null && SectorAddress.fromWorld(gate.position()).isAccessible()
+                        && visuals.position(id) != null) return gate;
+            }
+        } catch (SQLException ex) { error(ex); }
+        return null;
     }
 
     public List<String> discoveredLocal() throws SQLException { return store.discoveredLocal(); }
