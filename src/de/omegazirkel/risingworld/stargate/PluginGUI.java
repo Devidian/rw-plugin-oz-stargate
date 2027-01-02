@@ -42,7 +42,7 @@ public class PluginGUI {
         AssetManager.loadIconFromPlugin(p, "stargate-gate");
         AssetManager.loadIconFromPlugin(p, "stargate-dhd");
         for (String action : List.of("rename", "alias", "entry", "spawn", "copy", "address",
-                "share", "dial", "discover", "share-world", "unshare-world", "network", "legend", "star")) {
+                "share", "dial", "discover", "share-world", "unshare-world", "network", "legend", "star", "admin-eye", "faction")) {
             AssetManager.loadIconFromPlugin(p, "stargate-dhd-" + action);
         }
         AssetManager.loadIconFromPlugin(p, "stargate-delete");

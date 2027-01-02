@@ -85,12 +85,12 @@ public class GateNetworkStateDispatchTest {
     private static void addAddressRequest(GateNetworkClient client, Consumer<List<String>> callback) throws Exception {
         var request = Class.forName(GateNetworkClient.class.getName() + "$Request").getDeclaredConstructor(
                 String.class, String.class, Vector3f.class, Quaternion.class, String.class, String.class,
-                Consumer.class, GateNetworkClient.RegistrationHandler.class);
+                Consumer.class, GateNetworkClient.RegistrationHandler.class, boolean.class);
         request.setAccessible(true);
         var requests = GateNetworkClient.class.getDeclaredField("requests");
         requests.setAccessible(true);
         ((Map<String, Object>) requests.get(client)).put("fixture",
-                request.newInstance("getAddressList", null, null, null, null, null, callback, null));
+                request.newInstance("getAddressList", null, null, null, null, null, callback, null, true));
     }
 
     private static String state(String status, String connectionId) {

@@ -117,6 +117,7 @@ final class SectorMap {
                 tile.setHoverBorderColor(0xFFFFFFFF);
                 tile.setClickAction(event -> select.accept(gate.address()));
             }
+            overlay.mark(tile, gate.address(), -9, -12);
             if (gate.entry()) overlay.star(tile);
         }
         String caption = gate == null ? "?" : p.x() + "," + p.z();

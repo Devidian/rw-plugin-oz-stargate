@@ -120,7 +120,7 @@ final class SectorOverlay extends DhdPanel {
     private void buildLegend() {
         legend.setPivot(Pivot.UpperLeft);
         legend.setPosition(52, 90, false);
-        legend.setSize(175, 218, false);
+        legend.setSize(225, 308, false);
         legend.setBackgroundColor(0x12191DF5);
         int y = 5;
         for (String key : List.of("default", "ocean", "dry", "snow", "unknown", "current", "destination")) {
@@ -129,6 +129,11 @@ final class SectorOverlay extends DhdPanel {
                 label.setBorder(2);
                 label.setBorderColor(key.equals("current") ? 0x52E7FFFF : GOLD);
             } else label.setBackgroundColor(color(key));
+            y += 30;
+        }
+        for (String id : List.of("star", "faction", "admin-eye")) {
+            image(legend, id, 6, y, 26);
+            caption(legend, text(id.equals("star") ? "is_entry" : id), 16, y, 82, 27, 13);
             y += 30;
         }
         legend.setVisible(false);
@@ -203,6 +208,16 @@ final class SectorOverlay extends DhdPanel {
         image.style.backgroundImage.set(AssetManager.getIcon(uiPlayer, "stargate-dhd-" + id));
         image.style.backgroundImageScaleMode.set(ScaleMode.ScaleToFit);
         parent.addChild(image);
+    }
+
+    private String marker(String address) {
+        if (session.sharedOnly.contains(address)) return "faction";
+        return session.adminOnly.contains(address) ? "admin-eye" : null;
+    }
+
+    void mark(UIElement tile, String address, int x, int y) {
+        String id = marker(address);
+        if (id != null) image(tile, id, x, y, 26);
     }
 
     void star(UIElement tile) { image(tile, "star", 49, -12, 26); }
@@ -354,6 +369,10 @@ final class SectorOverlay extends DhdPanel {
                 button.setBorder(3);
                 button.setBorderColor(GOLD);
             }
+            if (marker(address) != null) {
+                button.getChilds().getFirst().style.paddingLeft.set(30, Unit.Pixel);
+                mark(button, address, 2, 4);
+            }
             button.setTextTooltip(tooltip(address, metadata.get(address)));
         }
         if ((listPage + 1) * 3 < unmapped.size())
@@ -375,6 +394,9 @@ final class SectorOverlay extends DhdPanel {
                 .append(text("address")).append(" ").append(streamer ? i18n.get("tc.stargate.streamer.address_hidden", uiPlayer) : address)
                 .append("\n").append(text("region")).append(" ").append(regionName(data.region()))
                 .append("\n").append(text("biome")).append(" ").append(biomeName(data.biome()));
+        String id = marker(address);
+        if (id != null) value.append("\n").append(text(id));
+        if (service.isEntryAddress(address)) value.append("\n").append(text("is_entry"));
         appendName(value, "alias", session.aliases.get(address));
         appendName(value, "personal", session.personalNames.get(address));
         return value.append("</align>").toString();

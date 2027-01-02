@@ -6,6 +6,7 @@
 Drive DHD interaction, horizon passage, visuals and audio.
 
 The DHD marks server entry gates with a star and lets administrators designate the local entry gate.
+[Visibility](../../src/de/omegazirkel/risingworld/stargate/dhd/GateVisibility.java) prioritizes personal discoveries over faction grants and the optional local admin view. Admin-only dials skip discovery on open in both connection paths. [Tests](../../src-test/de/omegazirkel/risingworld/stargate/dhd/GateVisibilityTest.java) cover permission loss and discovery priority.
 The default [sector overlay](../../src/de/omegazirkel/risingworld/stargate/dhd/SectorOverlay.java) and legacy overlay share one session. Only visible gate data reaches the [native zoom map](../../src/de/omegazirkel/risingworld/stargate/dhd/SectorMap.java). Its [viewport and discovery geometry](../../src/de/omegazirkel/risingworld/stargate/dhd/SectorLayout.java) are independent of undiscovered occupancy. [Layout tests](../../src-test/de/omegazirkel/risingworld/stargate/dhd/SectorLayoutTest.java) check limits, axes, colors, countdown and world-sharing state. [Address book tests](../../src-test/de/omegazirkel/risingworld/stargate/addressbook/AddressBookStoreTest.java) cover atomic grant changes and rollback.
 
 ## Source and tests

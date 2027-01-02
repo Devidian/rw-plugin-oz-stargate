@@ -268,6 +268,7 @@ public final class AddressBookService implements AutoCloseable {
         Integer faction = factions.factionIdForPlayer(player.getDbID());
         if (faction == null) return List.of();
         Set<String> addresses = new HashSet<>();
+        Set<String> personal = learned(player);
         Map<String, Set<String>> knownByOwner = new HashMap<>();
         for (AddressBookStore.Share share : store.shares(faction)) {
             if (share.ownerDbId() == player.getDbID() || !faction.equals(factions.factionIdForPlayer(share.ownerDbId()))) continue;
@@ -282,12 +283,11 @@ public final class AddressBookService implements AutoCloseable {
             boolean remote = !share.all() && share.gateId().startsWith(remotePrefix());
             String key = remote ? share.gateId().substring(remotePrefix().length()) : share.gateId();
             for (String id : share.all() ? ownerKnown : Set.of(key)) {
-                if (!ownerKnown.contains(id) || remote == gates.exists(id)) continue;
+                if (personal.contains(id) || !ownerKnown.contains(id) || remote == gates.exists(id)) continue;
                 String address = remote ? store.address(code(), id) : gates.localAddress(id);
                 if (address != null) addresses.add(address);
             }
         }
-        addresses.removeAll(knownAddresses(player));
         return addresses.stream().sorted().toList();
     }
 

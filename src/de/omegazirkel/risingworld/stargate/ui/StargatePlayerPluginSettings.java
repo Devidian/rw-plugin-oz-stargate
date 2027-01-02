@@ -87,6 +87,13 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
             OZTools.playerSettings().setBoolean(player.getDbID(), WORLD_LIST, visible);
     }
 
+    private static final String ALL_LOCAL = "oz.stargate.dhdShowAllLocal";
+
+    public static boolean showAllLocal(Player player) {
+        var settings = OZTools.playerSettings();
+        return player.isAdmin() && settings != null && settings.getBoolean(player.getDbID(), ALL_LOCAL).orElse(false);
+    }
+
     public static boolean showNetworkGates(Player player) {
         return player == null || OZTools.playerSettings() == null
                 || OZTools.playerSettings().getBoolean(player.getDbID(), NETWORK_FILTER_KEY).orElse(true);
@@ -171,6 +178,17 @@ public class StargatePlayerPluginSettings extends PlayerPluginSettings {
                     redrawContent();
                 }));
                 flexWrapper.addChild(worlds);
+                if (uiPlayer.isAdmin()) {
+                    OZUIElement local = defaultSettingsContainer();
+                    local.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel).get("tc.stargate.dhd.all_local", uiPlayer)));
+                    local.addChild(switchButtons(uiPlayer, showAllLocal(uiPlayer), event -> {
+                        var settings = OZTools.playerSettings();
+                        if (uiPlayer.isAdmin() && settings != null)
+                            settings.setBoolean(uiPlayer.getDbID(), ALL_LOCAL, !showAllLocal(uiPlayer));
+                        redrawContent();
+                    }));
+                    flexWrapper.addChild(local);
+                }
                 OZUIElement streamerSetting = defaultSettingsContainer();
                 streamerSetting.addChild(defaultSettingsLabel(I18n.getInstance(pluginLabel)
                         .get("tc.settings.streamer_mode", uiPlayer)));

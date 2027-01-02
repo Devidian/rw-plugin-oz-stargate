@@ -263,7 +263,7 @@ final class DhdOverlay extends DhdPanel {
         shareAll.setState(!session.loading && service.hasFaction(session)
                 ? service.allShared(session) ? AdvancedBaseButton.State.EXTRA_1 : AdvancedBaseButton.State.DEFAULT
                 : AdvancedBaseButton.State.DISABLED);
-        available(personalName, !session.loading && session.selected != null && !session.sharedOnly.contains(session.selected));
+        available(personalName, !session.loading && session.selected != null && session.known.contains(session.selected));
         available(editAlias, session.player.isAdmin() && !session.loading);
         available(entryGate, session.player.isAdmin() && !session.loading && !session.entryGate);
         startGate.setState(!session.player.isAdmin() || session.loading ? AdvancedBaseButton.State.DISABLED

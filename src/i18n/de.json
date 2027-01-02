@@ -392,6 +392,9 @@
         "render_error": "Das DHD-Modell konnte nicht geladen werden; Details im Serverlog."
       },
       "dhd": {
+        "all_local": "Alle lokalen Tore anzeigen",
+        "faction": "Über Fraktion sichtbar",
+        "admin-eye": "Nur für Admins sichtbar",
         "map_legend": "Kartenlegende umschalten",
         "manual_streamer": "Die manuelle Adresseingabe ist im Streamer-Modus deaktiviert.",
         "unshare_world": "Eigene Fraktionsfreigaben für diese Welt zurücknehmen",

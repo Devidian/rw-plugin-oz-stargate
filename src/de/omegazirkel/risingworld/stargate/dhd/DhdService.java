@@ -63,6 +63,8 @@ public final class DhdService {
         boolean startGate;
         boolean entryGate;
         boolean showNetwork;
+        boolean allLocal;
+        Set<String> adminOnly = Set.of();
         String search = "";
         Session(Player player, DhdStore.Binding binding, String gateId) {
             this.player = player; this.uid = player.getUID(); this.binding = binding; this.gateId = gateId;
@@ -224,12 +226,20 @@ public final class DhdService {
             session.failed = addresses == null && (addressBook == null || addressBook.knownAddresses(session.player).isEmpty());
             String ownLocal = network.localAddress(session.gateId);
             String ownGlobal = network.globalAddress(session.gateId);
-            Set<String> personallyKnown = addresses != null ? Set.copyOf(addresses)
+            Set<String> book = addresses != null ? Set.copyOf(addresses)
                     : addressBook == null ? Set.of() : Set.copyOf(addressBook.knownAddresses(session.player));
             Set<String> shared = addressBook == null ? Set.of() : Set.copyOf(addressBook.sharedFromFaction(session.player));
             session.sharedOnly = shared;
+            session.allLocal = StargatePlayerPluginSettings.showAllLocal(session.player);
+            var extra = new java.util.HashSet<String>();
+            boolean admin = session.player.isAdmin();
+            for (String address : session.localAddresses) {
+                if (GateVisibility.resolve(book.contains(address), shared.contains(address), true, admin,
+                        session.allLocal) == GateVisibility.ADMIN) extra.add(address);
+            }
+            session.adminOnly = Set.copyOf(extra);
             session.addresses = java.util.stream.Stream.concat(
-                    personallyKnown.stream(), shared.stream())
+                    java.util.stream.Stream.concat(book.stream(), shared.stream()), extra.stream())
                     .filter(id -> !id.equals(ownLocal) && !id.equals(ownGlobal)).distinct().sorted().toList();
             Map<String, String> aliases = new HashMap<>();
             for (String address : session.addresses) {
@@ -239,10 +249,10 @@ public final class DhdService {
             String ownAlias = network.gateAlias(session.gateId);
             if (ownAlias != null && !ownAlias.isBlank()) aliases.put(ownLocal, ownAlias);
             session.aliases = Map.copyOf(aliases);
-            session.known = personallyKnown;
+            session.known = book;
             if (addressBook != null) {
                 session.faction = addressBook.factionId(session.player);
-                var details = addressBook.dhdDetails(session.player, personallyKnown);
+                var details = addressBook.dhdDetails(session.player, book);
                 session.personalNames = details.names();
                 session.sharedOwn = details.shared();
                 session.shareable = details.shareable();
@@ -295,8 +305,9 @@ public final class DhdService {
 
     public void checkFaction(Player player) {
         Session session = sessions.get(player.getUID());
-        if (session == null || session.loading || !(session.overlay instanceof SectorOverlay)) return;
-        if (!java.util.Objects.equals(session.faction, addressBook.factionId(player)) && valid(session))
+        if (session == null || session.loading) return;
+        if ((session.allLocal != StargatePlayerPluginSettings.showAllLocal(player)
+                || !java.util.Objects.equals(session.faction, addressBook.factionId(player))) && valid(session))
             showAddresses(session);
     }
 
@@ -377,12 +388,22 @@ public final class DhdService {
 
     void dial(Session session) {
         if (!valid(session) || !canDial(session)) return;
-        if (!session.selected.equals(session.manualTarget) && (!visibleAddresses(session).contains(session.selected)
-                || addressBook == null || !(addressBook.knownAddresses(session.player).contains(session.selected)
-                || addressBook.sharedFromFaction(session.player).contains(session.selected)))) return;
+        String target = session.selected;
+        boolean manual = target.equals(session.manualTarget);
+        if (!manual && !visibleAddresses(session).contains(target)) return;
+        boolean known = addressBook != null && addressBook.knownAddresses(session.player).contains(target);
+        boolean shared = addressBook != null && addressBook.sharedFromFaction(session.player).contains(target);
+        boolean allLocal = StargatePlayerPluginSettings.showAllLocal(session.player);
+        GateVisibility visibility = GateVisibility.resolve(known, shared,
+                session.localAddresses.contains(target), session.player.isAdmin(), allLocal);
+        if (visibility == GateVisibility.UNKNOWN) {
+            if (!manual || session.adminOnly.contains(target)) return;
+            // Manual addresses have always been dialable without a book entry.
+            visibility = GateVisibility.KNOWN;
+        }
         var view = network.gateView(session.gateId);
         if (!view.ready() || !view.state().equals("IDLE")) return;
-        dialAddress(session.player, session.gateId, session.selected);
+        dialAddress(session.player, session.gateId, target, visibility.discoverOnOpen());
         session.overlay.update();
     }
 
@@ -514,11 +535,12 @@ public final class DhdService {
         });
     }
 
-    private void dialAddress(Player player, String source, String target) {
+    private void dialAddress(Player player, String source, String target, boolean discoverOnOpen) {
         try {
             String localTarget = gates.gateByAddress(target);
-            if (localTarget != null && localDial.isLocal(localTarget)) localDial.dial(player, source, localTarget);
-            else network.dial(player, target, source);
+            if (!discoverOnOpen && (localTarget == null || !target.equals(gates.localAddress(localTarget)))) return;
+            if (localTarget != null && localDial.isLocal(localTarget)) localDial.dial(player, source, localTarget, discoverOnOpen);
+            else network.dial(player, target, source, discoverOnOpen);
         } catch (SQLException ex) { databaseError(player, ex); }
     }
 

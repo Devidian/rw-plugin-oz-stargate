@@ -1,0 +1,1 @@
+- The DHD marks faction grants and offers administrators an optional view of all local gates without learning them on dial.

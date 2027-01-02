@@ -10,6 +10,8 @@ Players can hide the Stargate shortcut in the plugin settings. It remains visibl
 
 Rising World Stargate plugin adapted from `rw-plugin-maven-template`. Players travel through local gates or, when administrators enable it, between trusted servers. The Tools UI, JSON settings, DE/EN i18n, Info/Status, optional bridges, and single-listener entry point remain in place.
 
+Three gold figures mark faction grants. Administrators can enable **Show all local gates** in personal settings (off by default). An eye marks extra local destinations. Dialing those gates leaves the address book unchanged until you enter the destination DHD chunk. The entry star is independent of these markers.
+
 The sector DHD opens on the local gate. Drag to pan and use the mouse wheel to zoom.
 Choose a world without changing your destination. Cyan marks the source, gold the
 target, and a star an entry gate. The dashed square extends the configured number of

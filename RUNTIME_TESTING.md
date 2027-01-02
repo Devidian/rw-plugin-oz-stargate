@@ -291,3 +291,12 @@ wrong scale, shading or keyboard orientation before treating the replacement as 
    The older `/sg placegate <ID>` remains available for manual correction.
 6. `/sg showhorizon <ID>` should draw a blue preview centred on the visible
    aperture, including when the model is rotated off world axes.
+
+## Development acceptance for DHD visibility
+
+- [x] Local Java 25 build, API and entry-point checks, visibility priority tests and icon review at 26 and 32 pixels.
+- [x] Development on 2027-01-02 at 02:44:56 UTC confirmed matching JAR (SHA-256 `3eafe9e0ff4103028e8ddfe80c731ae49423737a7ce4da39b4fbd3aafd7a1307`) and DE/EN files, both textures, automatic reload and relay readiness. Only the JAR and translations changed. Stargate rollback copies (5.2 MiB) remain at `/appdata/rising-world/development-server/.codex-backups/stargate-dhd-admin.ydcxqO` until in-game acceptance. Restore only these three files if needed.
+- [ ] With an administrator and an undiscovered local destination, check the default is off. Enable **Show all local gates**, reopen after reconnect and check the eye, legend, tooltip and unchanged remote worlds. Verify the entry star independently. Check the fallback strip on a gate without coordinates.
+- [ ] Dial an eye destination without travelling. Disable the option after opening and confirm the destination disappears. Re-enable, travel and enter its DHD chunk. The gate must remain visible without the eye after disabling the option.
+- [ ] With a second faction member, share an undiscovered destination. Check three figures replace the eye, revoke and check the eye returns. Repeat with the option off and expect an unknown sector. Re-share and confirm ordinary faction dialing still learns the gate.
+- [ ] Withdraw admin rights with a destination selected. Verify an admin-only dial fails and the destination and setting disappear. Repeat visibility checks with legacy DHD and verify streamer mode hides addresses.

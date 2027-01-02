@@ -58,7 +58,7 @@ public final class GateNetworkClient implements WebSocketHandler {
         void save(String gateId, Vector3f position, Quaternion rotation) throws SQLException;
     }
     private record Request(String type, String playerUid, Vector3f position, Quaternion rotation, String gateId,
-            String sourceGateId, Consumer<List<String>> addresses, RegistrationHandler registration) { }
+            String sourceGateId, Consumer<List<String>> addresses, RegistrationHandler registration, boolean discoverOnOpen) { }
     public record DialWindow(String sourceGateId, String targetGateId, String host, int port, long expiresAt) { }
     public record WorldInfo(String serverId, String name, boolean online) { }
     public record GateMetadata(String serverId, SectorAddress sector, String region, String biome) { }
@@ -961,7 +961,7 @@ public final class GateNetworkClient implements WebSocketHandler {
                     tell(player, "dial_free", "PH_TARGET", StargatePlayerPluginSettings.streamerMode(player)
                             ? gateLabel(player, targetGateId)
                             : targetGateId + " (" + payload.get("host").getAsString() + ":" + payload.get("port").getAsInt() + ")");
-                    if (addressBook != null) addressBook.discover(player, targetGateId);
+                    if (request.discoverOnOpen() && addressBook != null) addressBook.discover(player, targetGateId);
                 }
                 case "gateBlocked" -> tell(player, "dial_blocked", "PH_GATE", request.gateId());
                 case "dialFail" -> tell(player, "dial_failed", "PH_REASON", dialReason(player, payload.get("reason").getAsString()));
@@ -1103,7 +1103,7 @@ public final class GateNetworkClient implements WebSocketHandler {
     private void registerLocalGate(String id) {
         if (!isReady() || !settings.networkEnabled || !isLocalGateId(id) || registrationPending(id)) return;
         String requestId = UUID.randomUUID().toString();
-        requests.put(requestId, new Request("registerExistingGate", null, null, null, id, null, null, null));
+        requests.put(requestId, new Request("registerExistingGate", null, null, null, id, null, null, null, true));
         GateMetadata data = metadataSupported ? localMetadata(id) : null;
         if (!send("registerGate", requestId, GateMetadataProtocol.payload(id, data), networkCode)) {
             requests.remove(requestId);
@@ -1234,6 +1234,10 @@ public final class GateNetworkClient implements WebSocketHandler {
     }
 
     public void dial(Player player, String targetId, String originId) {
+        dial(player, targetId, originId, true);
+    }
+
+    public void dial(Player player, String targetId, String originId, boolean discoverOnOpen) {
         if (!settings.networkEnabled) { tell(player, "travel_disabled", null, null); return; }
         if (!ready(player)) return;
         if (!dialSequenceSupported) { tell(player, "reason_dial_sequence_required", null, null); return; }
@@ -1254,7 +1258,7 @@ public final class GateNetworkClient implements WebSocketHandler {
             if (!gateView(source).state().equals("IDLE") || hasPendingUnregister(source)) {
                 tell(player, "reason_source_busy", null, null); return;
             }
-            sendRequest("dialGate", player, Map.of("gateId", targetId, "originGateId", source), null, null, targetId, source);
+            sendRequest("dialGate", player, Map.of("gateId", targetId, "originGateId", source), null, null, targetId, source, null, null, discoverOnOpen);
         } catch (SQLException ex) { fail(player, ex); }
     }
 
@@ -1312,13 +1316,19 @@ public final class GateNetworkClient implements WebSocketHandler {
 
     private void sendRequest(String type, Player player, Map<String, Object> payload, Vector3f position, Quaternion rotation,
             String gateId, String sourceGateId, Consumer<List<String>> addresses, RegistrationHandler registration) {
+        sendRequest(type, player, payload, position, rotation, gateId, sourceGateId, addresses, registration, true);
+    }
+
+    private void sendRequest(String type, Player player, Map<String, Object> payload, Vector3f position, Quaternion rotation,
+            String gateId, String sourceGateId, Consumer<List<String>> addresses, RegistrationHandler registration,
+            boolean discoverOnOpen) {
         if (player != null && !consented(player)) {
             tell(player, "travel_disabled", null, null);
             return;
         }
         String requestId = UUID.randomUUID().toString();
         Request request = new Request(type, player == null ? null : player.getUID(), position, rotation,
-                gateId, sourceGateId, addresses, registration);
+                gateId, sourceGateId, addresses, registration, discoverOnOpen);
         requests.put(requestId, request);
         if (type.equals("dialGate")) { pendingDials.put(sourceGateId, requestId); notifyStateObservers(); }
         if (!send(type, requestId, payload, networkCode)) {

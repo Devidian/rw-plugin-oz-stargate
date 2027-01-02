@@ -160,6 +160,10 @@ public final class LocalDialService {
     }
 
     public void dial(Player player, String source, String target) {
+        dial(player, source, target, true);
+    }
+
+    public void dial(Player player, String source, String target, boolean discoverOnOpen) {
         try {
             if (source.equals(target) || !accessible(source) || !accessible(target)) {
                 tell(player, "unavailable"); return;
@@ -168,7 +172,7 @@ public final class LocalDialService {
                     || !"IDLE".equals(network.gateView(source).state())) {
                 tell(player, "busy"); return;
             }
-            Connection connection = new Connection(source, target, player.getUID(), System.currentTimeMillis());
+            Connection connection = new Connection(source, target, discoverOnOpen ? player.getUID() : null, System.currentTimeMillis());
             byGate.put(source, connection);
             network.refreshViews();
             tell(player, "started");

@@ -392,6 +392,9 @@
         "render_error": "Could not load the DHD model; check the server log."
       },
       "dhd": {
+        "all_local": "Show all local gates",
+        "faction": "Shared by faction",
+        "admin-eye": "Admin visibility only",
         "map_legend": "Toggle map legend",
         "manual_streamer": "Manual address entry is disabled in streamer mode.",
         "unshare_world": "Revoke your faction shares for this world",
